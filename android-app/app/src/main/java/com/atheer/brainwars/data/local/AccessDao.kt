@@ -100,7 +100,6 @@ interface AccessDao {
         WHERE beneficiaries.id = :studentId
         AND guardian_links.guardianUserId = :guardianId
         AND app_users.role = 'guardian' AND app_users.active = 1
-        AND app_users.role = 'guardian' AND app_users.active = 1
         AND guardian_links.verificationStatus = 'verified' AND guardian_links.revokedAt IS NULL
         AND consent_records.consentType = 'student_data_sharing'
         AND consent_records.status = 'granted' AND consent_records.revokedAt IS NULL
@@ -124,6 +123,7 @@ interface AccessDao {
             AND sharing_grants.guardianUserId = home_practice_assignments.guardianUserId
         WHERE home_practice_assignments.guardianUserId = :guardianId
         AND home_practice_assignments.studentId = :studentId
+        AND app_users.role = 'guardian' AND app_users.active = 1
         AND guardian_links.verificationStatus = 'verified' AND guardian_links.revokedAt IS NULL
         AND consent_records.consentType = 'student_data_sharing'
         AND consent_records.status = 'granted' AND consent_records.revokedAt IS NULL
@@ -158,7 +158,9 @@ interface AccessDao {
     @Query("""
         SELECT activity_assignments.* FROM activity_assignments
         INNER JOIN beneficiaries ON beneficiaries.id = activity_assignments.studentId
+        INNER JOIN app_users ON app_users.id = beneficiaries.teacherUserId
         WHERE activity_assignments.studentId = :studentId
+        AND app_users.role = 'teacher' AND app_users.active = 1
         AND beneficiaries.teacherUserId = :teacherId
         AND beneficiaries.archived = 0
         ORDER BY activity_assignments.createdAt DESC
@@ -168,7 +170,9 @@ interface AccessDao {
     @Query("""
         SELECT activity_assignments.* FROM activity_assignments
         INNER JOIN activity_definitions ON activity_definitions.id = activity_assignments.activityId
+        INNER JOIN app_users ON app_users.id = activity_assignments.studentId
         WHERE activity_assignments.studentId = :studentId
+        AND app_users.role = 'student' AND app_users.active = 1
         AND activity_assignments.status IN ('assigned', 'in_progress')
         AND activity_definitions.reviewStatus = 'approved'
         ORDER BY activity_assignments.createdAt DESC
