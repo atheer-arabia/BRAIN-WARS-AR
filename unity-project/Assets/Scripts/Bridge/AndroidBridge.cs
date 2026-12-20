@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Atheer.BrainWars.Bridge
 {
-    /// <summary>Unity-to-native event bridge. Payloads are JSON envelopes.</summary>
+    /// <summary>Unity-to-native event bridge. Payloads use a versioned JSON envelope.</summary>
     public sealed class AndroidBridge : MonoBehaviour
     {
         public static AndroidBridge Instance { get; private set; }
@@ -28,21 +28,17 @@ namespace Atheer.BrainWars.Bridge
                 eventName = eventName,
                 payloadJson = payloadJson ?? "{}"
             };
+            var json = JsonUtility.ToJson(envelope);
 
 #if UNITY_ANDROID && !UNITY_EDITOR
             try
             {
-                using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
-                using var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
-                activity.Call("runOnUiThread", new AndroidJavaRunnable(() =>
-                {
-                    // The Android host must expose a receiver before enabling this callback.
-                    Debug.Log("BRAIN_WARS_EVENT:" + JsonUtility.ToJson(envelope));
-                }));
+                using var receiver = new AndroidJavaClass("com.atheer.brainwars.UnityEventReceiver");
+                receiver.CallStatic("onUnityEvent", json);
             }
-            catch (Exception ex) { Debug.LogError("Android bridge error: " + ex.Message); }
+            catch (Exception ex) { Debug.LogError("BRAIN_WARS native event delivery failed: " + ex.Message); }
 #else
-            Debug.Log("BRAIN_WARS_EVENT:" + JsonUtility.ToJson(envelope));
+            Debug.Log("BRAIN_WARS_EVENT:" + json);
 #endif
         }
 
