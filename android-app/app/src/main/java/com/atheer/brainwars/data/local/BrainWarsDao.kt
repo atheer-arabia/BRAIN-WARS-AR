@@ -21,8 +21,14 @@ interface BrainWarsDao {
     @Query("UPDATE beneficiaries SET displayName = :displayName, ageBand = :ageBand, updatedAt = :updatedAt WHERE id = :studentId AND teacherUserId = :teacherId AND archived = 0")
     suspend fun updateBeneficiaryForTeacher(studentId: String, teacherId: String, displayName: String, ageBand: String, updatedAt: Long): Int
 
-    @Query("SELECT * FROM beneficiaries WHERE id = :id LIMIT 1")
-    suspend fun getBeneficiary(id: String): BeneficiaryEntity?
+    @Query("""
+        SELECT beneficiaries.* FROM beneficiaries
+        INNER JOIN app_users ON app_users.id = beneficiaries.id
+        WHERE beneficiaries.id = :studentId
+        AND app_users.role = 'student' AND app_users.active = 1
+        AND beneficiaries.archived = 0 LIMIT 1
+    """)
+    suspend fun getActiveStudentProfile(studentId: String): BeneficiaryEntity?
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertGoal(value: GoalEntity)

@@ -817,7 +817,7 @@ private fun StudentSpace() {
                 val id = inputCode.trim()
                 scope.launch {
                     val user = app.accessDao.getActiveUserWithRole(id, UserRoles.STUDENT)
-                    val profile = app.database.brainWarsDao().getBeneficiary(id)
+                    val profile = app.database.brainWarsDao().getActiveStudentProfile(id)
                     if (user != null && profile != null) {
                         studentId = id
                         studentName = profile.displayName
