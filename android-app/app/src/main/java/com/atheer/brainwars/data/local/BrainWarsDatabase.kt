@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -12,15 +14,47 @@ import androidx.room.RoomDatabase
         ActivityDefinitionEntity::class,
         SessionEntity::class,
         SessionActivityEntity::class,
-        AttemptEventEntity::class
+        AttemptEventEntity::class,
+        AppUserEntity::class,
+        GuardianLinkEntity::class,
+        ConsentRecordEntity::class,
+        SharingGrantEntity::class,
+        HomePracticeAssignmentEntity::class,
+        GuardianFeedbackEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class BrainWarsDatabase : RoomDatabase() {
     abstract fun brainWarsDao(): BrainWarsDao
+    abstract fun accessDao(): AccessDao
 
     companion object {
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS app_users (id TEXT NOT NULL, displayName TEXT NOT NULL, role TEXT NOT NULL, createdAt INTEGER NOT NULL, active INTEGER NOT NULL, PRIMARY KEY(id))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_app_users_role ON app_users(role)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS guardian_links (id TEXT NOT NULL, guardianUserId TEXT NOT NULL, studentId TEXT NOT NULL, verificationStatus TEXT NOT NULL, linkedAt INTEGER NOT NULL, revokedAt INTEGER, PRIMARY KEY(id))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_guardian_links_guardianUserId ON guardian_links(guardianUserId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_guardian_links_studentId ON guardian_links(studentId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_guardian_links_guardianUserId_studentId ON guardian_links(guardianUserId, studentId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS consent_records (id TEXT NOT NULL, studentId TEXT NOT NULL, guardianUserId TEXT NOT NULL, consentType TEXT NOT NULL, status TEXT NOT NULL, recordedAt INTEGER NOT NULL, expiresAt INTEGER, revokedAt INTEGER, PRIMARY KEY(id))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_consent_records_studentId ON consent_records(studentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_consent_records_guardianUserId ON consent_records(guardianUserId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS sharing_grants (id TEXT NOT NULL, studentId TEXT NOT NULL, guardianUserId TEXT NOT NULL, fieldKey TEXT NOT NULL, grantedByTeacherId TEXT NOT NULL, grantedAt INTEGER NOT NULL, revokedAt INTEGER, PRIMARY KEY(id))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sharing_grants_studentId ON sharing_grants(studentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sharing_grants_guardianUserId ON sharing_grants(guardianUserId)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sharing_grants_studentId_guardianUserId_fieldKey ON sharing_grants(studentId, guardianUserId, fieldKey)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS home_practice_assignments (id TEXT NOT NULL, studentId TEXT NOT NULL, guardianUserId TEXT NOT NULL, activityId TEXT NOT NULL, assignedByTeacherId TEXT NOT NULL, instructions TEXT NOT NULL, dueAt INTEGER, status TEXT NOT NULL, createdAt INTEGER NOT NULL, completedAt INTEGER, PRIMARY KEY(id))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_home_practice_assignments_studentId ON home_practice_assignments(studentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_home_practice_assignments_guardianUserId ON home_practice_assignments(guardianUserId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_home_practice_assignments_assignedByTeacherId ON home_practice_assignments(assignedByTeacherId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS guardian_feedback (id TEXT NOT NULL, assignmentId TEXT NOT NULL, studentId TEXT NOT NULL, guardianUserId TEXT NOT NULL, completionStatus TEXT NOT NULL, observation TEXT NOT NULL, createdAt INTEGER NOT NULL, PRIMARY KEY(id))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_guardian_feedback_assignmentId ON guardian_feedback(assignmentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_guardian_feedback_studentId ON guardian_feedback(studentId)")
+            }
+        }
+
         @Volatile private var INSTANCE: BrainWarsDatabase? = null
 
         fun getInstance(context: Context): BrainWarsDatabase =
@@ -29,7 +63,7 @@ abstract class BrainWarsDatabase : RoomDatabase() {
                     context.applicationContext,
                     BrainWarsDatabase::class.java,
                     "brain-wars-local.db"
-                ).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
             }
     }
 }
