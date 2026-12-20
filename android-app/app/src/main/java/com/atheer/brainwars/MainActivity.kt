@@ -562,6 +562,7 @@ private fun GuardianLinkPanel(student: BeneficiaryEntity) {
     val selectedActivity = approvedActivities.firstOrNull { it.id == selectedActivityId } ?: approvedActivities.firstOrNull()
 
     SectionTitle("الشراكة بين المنزل والمدرسة", "ربط ولي الأمر بعد التحقق، ثم انتظار موافقته قبل مشاركة البيانات.")
+    InfoNote("ربط تجريبي على الجهاز الواحد فقط. المعرّف المحلي لا يثبت هوية ولي الأمر، ولا تستخدم هذه الشاشة مع بيانات حقيقية.")
     OutlinedTextField(
         guardianId,
         { guardianId = it },
