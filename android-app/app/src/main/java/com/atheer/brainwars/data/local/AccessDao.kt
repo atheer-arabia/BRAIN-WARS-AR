@@ -60,11 +60,18 @@ interface AccessDao {
     @Query("""
         SELECT * FROM consent_records
         WHERE studentId = :studentId AND guardianUserId = :guardianId
-        AND consentType = :consentType AND status = 'granted'
-        AND revokedAt IS NULL AND (expiresAt IS NULL OR expiresAt > :now)
+        AND consentType = :consentType
         ORDER BY recordedAt DESC LIMIT 1
     """)
-    suspend fun getActiveConsent(studentId: String, guardianId: String, consentType: String, now: Long): ConsentRecordEntity?
+    suspend fun getLatestConsent(studentId: String, guardianId: String, consentType: String): ConsentRecordEntity?
+
+    @Transaction
+    suspend fun hasValidConsent(studentId: String, guardianId: String, consentType: String, now: Long): Boolean {
+        val latest = getLatestConsent(studentId, guardianId, consentType) ?: return false
+        return latest.status == "granted" &&
+            latest.revokedAt == null &&
+            (latest.expiresAt == null || latest.expiresAt > now)
+    }
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSharingGrant(grant: SharingGrantEntity)
@@ -107,7 +114,13 @@ interface AccessDao {
         AND guardian_links.guardianUserId = :guardianId
         AND app_users.role = 'guardian' AND app_users.active = 1
         AND guardian_links.verificationStatus = 'verified' AND guardian_links.revokedAt IS NULL
-        AND consent_records.consentType = 'student_data_sharing'
+        AND consent_records.id = (
+            SELECT latest.id FROM consent_records AS latest
+            WHERE latest.studentId = beneficiaries.id
+            AND latest.guardianUserId = guardian_links.guardianUserId
+            AND latest.consentType = 'student_data_sharing'
+            ORDER BY latest.recordedAt DESC LIMIT 1
+        )
         AND consent_records.status = 'granted' AND consent_records.revokedAt IS NULL
         AND (consent_records.expiresAt IS NULL OR consent_records.expiresAt > :now)
         AND sharing_grants.fieldKey = 'student_name' AND sharing_grants.revokedAt IS NULL
@@ -131,7 +144,13 @@ interface AccessDao {
         AND home_practice_assignments.studentId = :studentId
         AND app_users.role = 'guardian' AND app_users.active = 1
         AND guardian_links.verificationStatus = 'verified' AND guardian_links.revokedAt IS NULL
-        AND consent_records.consentType = 'student_data_sharing'
+        AND consent_records.id = (
+            SELECT latest.id FROM consent_records AS latest
+            WHERE latest.studentId = home_practice_assignments.studentId
+            AND latest.guardianUserId = home_practice_assignments.guardianUserId
+            AND latest.consentType = 'student_data_sharing'
+            ORDER BY latest.recordedAt DESC LIMIT 1
+        )
         AND consent_records.status = 'granted' AND consent_records.revokedAt IS NULL
         AND (consent_records.expiresAt IS NULL OR consent_records.expiresAt > :now)
         AND sharing_grants.fieldKey = 'home_practice' AND sharing_grants.revokedAt IS NULL
@@ -206,9 +225,9 @@ interface AccessDao {
     ): Boolean {
         if (getActiveUserWithRole(guardianId, UserRoles.GUARDIAN) == null) return false
         val link = getVerifiedLink(guardianId, studentId) ?: return false
-        val consent = getActiveConsent(studentId, guardianId, "student_data_sharing", now) ?: return false
+        if (!hasValidConsent(studentId, guardianId, "student_data_sharing", now)) return false
         val grant = getActiveGrant(studentId, guardianId, fieldKey) ?: return false
-        return link.revokedAt == null && consent.revokedAt == null && grant.revokedAt == null
+        return link.revokedAt == null && grant.revokedAt == null
     }
 
     @Transaction
@@ -268,7 +287,7 @@ interface AccessDao {
         if (getActiveUserWithRole(assignment.guardianUserId, UserRoles.GUARDIAN) == null) return false
         if (teacherOwnsStudent(assignment.assignedByTeacherId, assignment.studentId) == null) return false
         if (getVerifiedLink(assignment.guardianUserId, assignment.studentId) == null) return false
-        if (getActiveConsent(assignment.studentId, assignment.guardianUserId, "student_data_sharing", assignment.createdAt) == null) return false
+        if (!hasValidConsent(assignment.studentId, assignment.guardianUserId, "student_data_sharing", assignment.createdAt)) return false
         if (getActiveGrant(assignment.studentId, assignment.guardianUserId, "home_practice") == null) return false
         if (getApprovedActivity(assignment.activityId) == null) return false
         insertHomeAssignment(assignment)
@@ -330,7 +349,7 @@ interface AccessDao {
         if (getActiveUserWithRole(guardianId, UserRoles.GUARDIAN) == null) return false
         if (teacherOwnsStudent(teacherId, studentId) == null) return false
         if (getVerifiedLink(guardianId, studentId) == null) return false
-        if (getActiveConsent(studentId, guardianId, "student_data_sharing", now) == null) return false
+        if (!hasValidConsent(studentId, guardianId, "student_data_sharing", now)) return false
         val updated = reactivateSharingGrant(studentId, guardianId, fieldKey, teacherId, now)
         if (updated == 0) {
             insertSharingGrant(
@@ -394,7 +413,7 @@ interface AccessDao {
     suspend fun recordGuardianFeedbackIfAuthorized(feedback: GuardianFeedbackEntity): Boolean {
         if (getActiveUserWithRole(feedback.guardianUserId, UserRoles.GUARDIAN) == null) return false
         if (getVerifiedLink(feedback.guardianUserId, feedback.studentId) == null) return false
-        if (getActiveConsent(feedback.studentId, feedback.guardianUserId, "student_data_sharing", feedback.createdAt) == null) return false
+        if (!hasValidConsent(feedback.studentId, feedback.guardianUserId, "student_data_sharing", feedback.createdAt)) return false
         if (getActiveGrant(feedback.studentId, feedback.guardianUserId, "home_practice") == null) return false
         if (getGuardianAssignment(feedback.assignmentId, feedback.guardianUserId, feedback.studentId) == null) return false
         insertGuardianFeedback(feedback)
