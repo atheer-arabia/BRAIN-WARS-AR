@@ -508,6 +508,8 @@ private fun GuardianLinkPanel(student: BeneficiaryEntity) {
     val scope = rememberCoroutineScope()
     var guardianId by remember(student.id) { mutableStateOf("") }
     var status by remember(student.id) { mutableStateOf("") }
+    var homeInstructions by remember(student.id) { mutableStateOf("نفّذ النشاط بهدوء وسجّل ملاحظتك.") }
+    val approvedActivities by app.database.brainWarsDao().observeApprovedActivities().collectAsState(initial = emptyList())
 
     SectionTitle("الشراكة بين المنزل والمدرسة", "ربط ولي الأمر بعد التحقق، ثم انتظار موافقته قبل مشاركة البيانات.")
     OutlinedTextField(
@@ -564,6 +566,36 @@ private fun GuardianLinkPanel(student: BeneficiaryEntity) {
         enabled = guardianId.isNotBlank(),
         modifier = Modifier.fillMaxWidth()
     ) { Text("السماح بمشاركة الأنشطة المنزلية") }
+    SectionTitle("إرسال نشاط منزلي", "لا يمكن الإرسال إلا بعد اعتماد الربط والموافقة ومنح صلاحية الأنشطة المنزلية.")
+    OutlinedTextField(
+        homeInstructions,
+        { homeInstructions = it },
+        label = { Text("تعليمات النشاط المنزلي") },
+        modifier = Modifier.fillMaxWidth()
+    )
+    Button(
+        onClick = {
+            val guardian = guardianId.trim()
+            val activity = approvedActivities.firstOrNull()
+            if (guardian.isNotEmpty() && activity != null) scope.launch {
+                val now = System.currentTimeMillis()
+                val ok = access.createHomePracticeAssignmentIfAuthorized(
+                    com.atheer.brainwars.data.local.HomePracticeAssignmentEntity(
+                        id = UUID.randomUUID().toString(),
+                        studentId = student.id,
+                        guardianUserId = guardian,
+                        activityId = activity.id,
+                        assignedByTeacherId = student.teacherUserId,
+                        instructions = homeInstructions.trim(),
+                        createdAt = now
+                    )
+                )
+                status = if (ok) "تم إرسال النشاط المنزلي." else "تعذر الإرسال. تحقق من الربط والموافقة والصلاحيات."
+            }
+        },
+        enabled = guardianId.isNotBlank() && approvedActivities.isNotEmpty() && homeInstructions.isNotBlank(),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("إرسال أول نشاط معتمد للمنزل") }
     if (status.isNotBlank()) InfoNote(status)
     InfoNote("المعرّف المحلي ليس وسيلة تحقق آمنة. هذا الربط للتجربة على جهاز واحد فقط، ويحتاج إلى آلية اقتران موثوقة قبل الاستخدام بين أجهزة مختلفة.")
 }
