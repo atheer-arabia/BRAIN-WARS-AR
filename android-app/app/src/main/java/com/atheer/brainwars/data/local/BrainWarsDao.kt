@@ -137,8 +137,16 @@ interface BrainWarsDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSessionActivity(value: SessionActivityEntity)
 
-    @Query("SELECT * FROM session_activities WHERE sessionId = :sessionId ORDER BY position")
-    fun observeSessionActivities(sessionId: String): Flow<List<SessionActivityEntity>>
+    @Query("""
+        SELECT session_activities.* FROM session_activities
+        INNER JOIN sessions ON sessions.id = session_activities.sessionId
+        INNER JOIN beneficiaries ON beneficiaries.id = sessions.beneficiaryId
+        WHERE session_activities.sessionId = :sessionId
+        AND beneficiaries.teacherUserId = :teacherId
+        AND beneficiaries.archived = 0
+        ORDER BY session_activities.position
+    """)
+    fun observeTeacherSessionActivities(sessionId: String, teacherId: String): Flow<List<SessionActivityEntity>>
 
 
     @Query("""

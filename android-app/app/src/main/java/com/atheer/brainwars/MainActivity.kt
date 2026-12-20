@@ -391,7 +391,7 @@ private fun SessionActivityEditor(student: BeneficiaryEntity, sessionId: String)
     val dao = (LocalContext.current.applicationContext as BrainWarsApplication).database.brainWarsDao()
     val scope = rememberCoroutineScope()
     val activities by dao.observeApprovedActivities().collectAsState(initial = emptyList())
-    val attached by dao.observeSessionActivities(sessionId).collectAsState(initial = emptyList())
+    val attached by dao.observeTeacherSessionActivities(sessionId, student.teacherUserId).collectAsState(initial = emptyList())
     val attachedIds = attached.map { it.activityId }.toSet()
 
     Text("أنشطة الجلسة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
