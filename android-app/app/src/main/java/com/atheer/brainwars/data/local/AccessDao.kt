@@ -92,30 +92,15 @@ interface AccessDao {
     @Query("""
         SELECT beneficiaries.displayName FROM beneficiaries
         INNER JOIN guardian_links ON guardian_links.studentId = beneficiaries.id
+        INNER JOIN app_users ON app_users.id = guardian_links.guardianUserId
         INNER JOIN consent_records ON consent_records.studentId = beneficiaries.id
             AND consent_records.guardianUserId = guardian_links.guardianUserId
         INNER JOIN sharing_grants ON sharing_grants.studentId = beneficiaries.id
             AND sharing_grants.guardianUserId = guardian_links.guardianUserId
         WHERE beneficiaries.id = :studentId
         AND guardian_links.guardianUserId = :guardianId
-        AND guardian_links.verificationStatus = 'verified' AND guardian_links.revokedAt IS NULL
-        AND consent_records.consentType = 'student_data_sharing'
-        AND consent_records.status = 'granted' AND consent_records.revokedAt IS NULL
-        AND (consent_records.expiresAt IS NULL OR consent_records.expiresAt > :now)
-        AND sharing_grants.fieldKey = 'student_name' AND sharing_grants.revokedAt IS NULL
-        AND beneficiaries.archived = 0 LIMIT 1
-    """)
-    suspend fun getGuardianVisibleStudentName(guardianId: String, studentId: String, now: Long): String?
-
-    @Query("""
-        SELECT beneficiaries.displayName FROM beneficiaries
-        INNER JOIN guardian_links ON guardian_links.studentId = beneficiaries.id
-        INNER JOIN consent_records ON consent_records.studentId = beneficiaries.id
-            AND consent_records.guardianUserId = guardian_links.guardianUserId
-        INNER JOIN sharing_grants ON sharing_grants.studentId = beneficiaries.id
-            AND sharing_grants.guardianUserId = guardian_links.guardianUserId
-        WHERE beneficiaries.id = :studentId
-        AND guardian_links.guardianUserId = :guardianId
+        AND app_users.role = 'guardian' AND app_users.active = 1
+        AND app_users.role = 'guardian' AND app_users.active = 1
         AND guardian_links.verificationStatus = 'verified' AND guardian_links.revokedAt IS NULL
         AND consent_records.consentType = 'student_data_sharing'
         AND consent_records.status = 'granted' AND consent_records.revokedAt IS NULL
@@ -132,6 +117,7 @@ interface AccessDao {
         SELECT home_practice_assignments.* FROM home_practice_assignments
         INNER JOIN guardian_links ON guardian_links.studentId = home_practice_assignments.studentId
             AND guardian_links.guardianUserId = home_practice_assignments.guardianUserId
+        INNER JOIN app_users ON app_users.id = home_practice_assignments.guardianUserId
         INNER JOIN consent_records ON consent_records.studentId = home_practice_assignments.studentId
             AND consent_records.guardianUserId = home_practice_assignments.guardianUserId
         INNER JOIN sharing_grants ON sharing_grants.studentId = home_practice_assignments.studentId
