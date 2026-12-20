@@ -48,6 +48,9 @@ interface AccessDao {
     """)
     suspend fun reactivateGuardianLink(guardianId: String, studentId: String, status: String, linkedAt: Long): Int
 
+    @Query("SELECT * FROM guardian_links WHERE id = :linkId LIMIT 1")
+    suspend fun getGuardianLinkById(linkId: String): GuardianLinkEntity?
+
     @Query("UPDATE guardian_links SET revokedAt = :revokedAt WHERE id = :linkId AND revokedAt IS NULL")
     suspend fun revokeGuardianLink(linkId: String, revokedAt: Long): Int
 
@@ -85,6 +88,9 @@ interface AccessDao {
         WHERE studentId = :studentId AND guardianUserId = :guardianId AND fieldKey = :fieldKey
     """)
     suspend fun reactivateSharingGrant(studentId: String, guardianId: String, fieldKey: String, teacherId: String, grantedAt: Long): Int
+
+    @Query("SELECT * FROM sharing_grants WHERE id = :grantId LIMIT 1")
+    suspend fun getSharingGrantById(grantId: String): SharingGrantEntity?
 
     @Query("UPDATE sharing_grants SET revokedAt = :revokedAt WHERE id = :grantId AND revokedAt IS NULL")
     suspend fun revokeSharingGrant(grantId: String, revokedAt: Long): Int
@@ -203,6 +209,34 @@ interface AccessDao {
         val consent = getActiveConsent(studentId, guardianId, "student_data_sharing", now) ?: return false
         val grant = getActiveGrant(studentId, guardianId, fieldKey) ?: return false
         return link.revokedAt == null && consent.revokedAt == null && grant.revokedAt == null
+    }
+
+    @Transaction
+    suspend fun revokeGuardianLinkIfAuthorized(teacherId: String, linkId: String, now: Long): Boolean {
+        if (getActiveUserWithRole(teacherId, UserRoles.TEACHER) == null) return false
+        val link = getGuardianLinkById(linkId) ?: return false
+        if (teacherOwnsStudent(teacherId, link.studentId) == null) return false
+        val changed = revokeGuardianLink(linkId, now)
+        if (changed == 0) return false
+        insertAuditEvent(
+            AuditEventEntity("link-revoked:" + linkId + ":" + now, teacherId, link.studentId,
+                "guardian_link_revoked", "guardian_link", linkId, now)
+        )
+        return true
+    }
+
+    @Transaction
+    suspend fun revokeSharingGrantIfAuthorized(teacherId: String, grantId: String, now: Long): Boolean {
+        if (getActiveUserWithRole(teacherId, UserRoles.TEACHER) == null) return false
+        val grant = getSharingGrantById(grantId) ?: return false
+        if (teacherOwnsStudent(teacherId, grant.studentId) == null) return false
+        val changed = revokeSharingGrant(grantId, now)
+        if (changed == 0) return false
+        insertAuditEvent(
+            AuditEventEntity("grant-revoked:" + grantId + ":" + now, teacherId, grant.studentId,
+                "sharing_grant_revoked", "sharing_grant", grantId, now)
+        )
+        return true
     }
 
     @Transaction
