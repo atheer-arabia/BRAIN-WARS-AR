@@ -85,6 +85,31 @@ interface BrainWarsDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertSession(value: SessionEntity)
 
+
+    @Transaction
+    suspend fun createSessionForTeacher(session: SessionEntity, teacherId: String): Boolean {
+        if (getBeneficiaryForTeacher(session.beneficiaryId, teacherId) == null) return false
+        insertSession(session)
+        return true
+    }
+
+    @Transaction
+    suspend fun updateSessionForTeacher(
+        sessionId: String,
+        studentId: String,
+        teacherId: String,
+        status: String,
+        startedAt: Long?,
+        endedAt: Long?,
+        updatedAt: Long
+    ): Boolean {
+        if (getBeneficiaryForTeacher(studentId, teacherId) == null) return false
+        val session = getSession(sessionId) ?: return false
+        if (session.beneficiaryId != studentId) return false
+        return updateSessionState(sessionId, status, startedAt, endedAt, updatedAt) > 0
+    }
+
+
     @Query("SELECT * FROM sessions WHERE beneficiaryId = :beneficiaryId ORDER BY createdAt DESC")
     fun observeSessions(beneficiaryId: String): Flow<List<SessionEntity>>
 
