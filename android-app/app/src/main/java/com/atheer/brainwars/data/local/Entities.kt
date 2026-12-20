@@ -9,7 +9,7 @@ data class BeneficiaryEntity(
     @PrimaryKey val id: String,
     val displayName: String,
     val ageBand: String,
-    val teacherUserId: String = "",
+    @androidx.room.ColumnInfo(defaultValue = "''") val teacherUserId: String = "",
     val notes: String = "",
     val createdAt: Long,
     val updatedAt: Long,
