@@ -20,9 +20,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ConsentRecordEntity::class,
         SharingGrantEntity::class,
         HomePracticeAssignmentEntity::class,
-        GuardianFeedbackEntity::class
+        GuardianFeedbackEntity::class,
+        ActivityAssignmentEntity::class,
+        AuditEventEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class BrainWarsDatabase : RoomDatabase() {
@@ -55,6 +57,21 @@ abstract class BrainWarsDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE beneficiaries ADD COLUMN teacherUserId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE TABLE IF NOT EXISTS activity_assignments (id TEXT NOT NULL, studentId TEXT NOT NULL, activityId TEXT NOT NULL, assignedByTeacherId TEXT NOT NULL, dueAt INTEGER, status TEXT NOT NULL, createdAt INTEGER NOT NULL, completedAt INTEGER, PRIMARY KEY(id))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_activity_assignments_studentId ON activity_assignments(studentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_activity_assignments_activityId ON activity_assignments(activityId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_activity_assignments_assignedByTeacherId ON activity_assignments(assignedByTeacherId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_activity_assignments_studentId_status ON activity_assignments(studentId, status)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS audit_events (id TEXT NOT NULL, actorUserId TEXT NOT NULL, studentId TEXT, action TEXT NOT NULL, targetType TEXT NOT NULL, targetId TEXT NOT NULL, occurredAt INTEGER NOT NULL, PRIMARY KEY(id))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_audit_events_actorUserId ON audit_events(actorUserId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_audit_events_studentId ON audit_events(studentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_audit_events_occurredAt ON audit_events(occurredAt)")
+            }
+        }
+
         @Volatile private var INSTANCE: BrainWarsDatabase? = null
 
         fun getInstance(context: Context): BrainWarsDatabase =
@@ -63,7 +80,7 @@ abstract class BrainWarsDatabase : RoomDatabase() {
                     context.applicationContext,
                     BrainWarsDatabase::class.java,
                     "brain-wars-local.db"
-                ).addMigrations(MIGRATION_1_2).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
             }
     }
 }
