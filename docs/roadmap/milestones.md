@@ -1,99 +1,107 @@
 # Delivery Roadmap
 
 ## Delivery principles
-- Keep Android Native + Unity as the approved architecture.
-- Offline-first for all core workflows; cloud sync is optional and deferred.
-- Deliver a usable vertical slice before expanding the feature surface.
-- Use synthetic data in development and CI. Do not onboard real beneficiary records before privacy and access controls are implemented.
+- Serve three direct users: teacher, parent/guardian, and student/beneficiary.
+- No center, clinic, organization, or specialist-network dependency.
+- Keep Android Native + Unity.
+- Offline-first for core workflows; cloud sync is optional and deferred.
+- Use synthetic data in development and CI.
 - No diagnosis, treatment prescription, or unsupported efficacy claims.
-- Every activity has a 2D fallback; AR is an optional enhancement.
-- Specialist review is required before professional activity content is marked approved.
+- Every activity has a 2D fallback; AR is optional.
+- Teacher controls assignments, interpretation, and guardian sharing.
 
 ## M0 — Build and integration foundation
-- Maintain the Kotlin + Jetpack Compose Android shell.
-- Maintain the minimal Unity project and versioned bridge.
-- Build a reproducible Android debug APK in CI and upload it as a workflow artifact.
-- Export Unity as an Android library and embed it.
-- Validate camera permissions, ARCore availability, scene lifecycle, and return navigation on physical devices.
-- Demonstrate a 2D fallback and persist one synthetic activity result locally.
+- Maintain Kotlin + Jetpack Compose Android shell.
+- Maintain Unity project and versioned bridge.
+- Build debug APK in CI and upload artifact.
+- Export Unity as Android library and embed it.
+- Validate lifecycle and ARCore on supported devices.
+- Demonstrate 2D fallback and persist one synthetic activity result.
 
-**Exit criteria:** Android build passes; APK artifact is available; Unity integration is proven on a supported device; 2D fallback works; bridge events are validated and persisted.
+**Exit:** Android build passes, APK artifact exists, Unity integration is tested on a supported device, 2D fallback works, and bridge events are persisted.
 
-## M1 — Secure offline core
+## M1 — Secure offline foundation and roles
 - Arabic RTL design system and accessibility baseline.
-- Local data model and Room repositories.
-- Role/permission foundation and specialist dashboard.
-- Synthetic beneficiary profile, consent model, goals, and audit events.
-- Local export, correction, and deletion design.
+- Room local database and repository layer.
+- Three roles: teacher, guardian, student.
+- Local student profiles, learning goals, guardian links, consent and sharing permissions.
+- Teacher-private notes separated from guardian-visible summaries.
+- Export, correction, retention, and deletion controls.
 
-**Exit criteria:** specialist can manage a synthetic beneficiary and goals offline; access boundaries are tested; no real beneficiary data is required.
+**Exit:** teacher can create and manage a synthetic student profile offline; guardian cannot access any unshared field; student mode exposes only assigned activities.
 
-## M2 — Session Planner and first activity
-- Create, configure, start, pause, resume, and end a session.
-- Select goals and order reviewed activities.
-- Save notes and structured results locally.
-- Recover safely from interruption.
-- Deliver one complete non-clinical shape-matching activity in Unity and a 2D equivalent.
+## M2 — Learning planner and first activity
+- Create learning goals and milestones.
+- Plan, start, pause, resume, and complete a learning session.
+- Assign activity sequences and home practice.
+- One complete shape-matching activity in Unity plus a 2D equivalent.
+- Save session results and progress locally.
+- Recover safely after app interruption.
 
-**Exit criteria:** complete session lifecycle works offline and results remain available after app restart.
+**Exit:** teacher completes an offline learning session; student can launch assigned activity; results persist after restart.
 
-## M3 — Professional Activity Library
-- Search and filter by domain, skill, age band, interaction mode, and difficulty.
-- Activity templates, localization, accessibility metadata, and version history.
-- Specialist review workflow: draft → in review → approved → retired.
-- Initial reviewed activities: visual discrimination, shape matching, auditory discrimination, short-term memory, sequencing, and basic number recognition.
+## M3 — Activity Library
+- Search and filter by domain, skill, age band, difficulty, mode, and accessibility.
+- Downloadable offline content packs.
+- Version history and review status.
+- Initial activities: visual discrimination, shape matching, auditory discrimination, short-term memory, sequencing, and number recognition.
+- Teacher assignment flow.
 
-**Exit criteria:** specialists can select approved activities; unreviewed content is visibly marked and cannot be presented as an approved protocol.
+**Exit:** teacher can find and assign reviewed activities offline.
 
 ## M4 — Activity Studio
-- No-code authoring using constrained templates and declarative definitions.
-- Configure instructions, assets, response types, difficulty bounds, and observable scoring rules.
-- Preview in 2D; validate compatibility with Unity runtime.
-- Versioning, duplication, draft saving, and review submission.
+- No-code authoring from constrained templates.
+- Configure instructions, assets, response types, difficulty bounds, and observable scoring.
+- 2D preview and Unity runtime compatibility validation.
+- Drafts, duplication, versioning, and review workflow.
 - No arbitrary scripts or executable user code.
 
-**Exit criteria:** a specialist can create and preview a valid activity from approved building blocks without programming.
+**Exit:** teacher can create and preview an activity from approved building blocks without programming.
 
-## M5 — Performance Analytics and reports
-- Session history and activity-level performance metrics.
-- Accuracy, attempts, response time, completion, and prompt/support usage where appropriate.
-- Longitudinal views with clear sample sizes and missing-data indicators.
-- Specialist observations and PDF export.
-- Separate measured task performance from specialist interpretation; no diagnostic labels or automated clinical conclusions.
+## M5 — Progress Analyzer and reports
+- Activity and session history.
+- Accuracy, attempts, response time, completion, and support usage where appropriate.
+- Trends with sample sizes and missing-data indicators.
+- Separate school sessions from home practice.
+- Teacher report and simplified guardian progress summary.
+- PDF export.
 
-**Exit criteria:** every displayed metric is traceable to source events and can be reviewed by a specialist.
+**Exit:** each metric is traceable to source events; guardian receives only approved summary fields.
 
-## M6 — Specialist Assistant
-- Draft session summaries from authorized local records.
-- Help organize notes and formulate measurable educational goals.
-- Retrieve relevant approved activities from the local library.
-- Mark all generated content as a draft and require specialist approval before saving or sharing.
-- Default to offline-safe functions; any remote model processing is explicit, optional, and subject to separate privacy review.
+## M6 — Teacher Assistant
+- Offline rules/templates for lesson preparation and library search.
+- Draft goal wording and session summaries from authorized local records.
+- Draft parent updates from explicitly selected information.
+- Clearly mark generated content as a suggestion requiring teacher approval.
+- Remote model processing, if ever added, is opt-in and separately reviewed.
 
-**Exit criteria:** assistant outputs are traceable, editable, permission-aware, and never presented as diagnoses or treatment instructions.
+**Exit:** assistant is useful offline for core tasks, permission-aware, editable, and never presented as a diagnostic authority.
 
-## M7 — Centers and multidisciplinary teams
-- Center and team structures, staff invitations, role assignment, and beneficiary assignment.
-- Tenant isolation and organization-level audit.
-- Guardian access with revocable, field-limited sharing and consent.
-- Optional encrypted sync, conflict handling, and user-visible sync state after security review.
-- Organization reporting without exposing unauthorized beneficiary details.
+## M7 — Home–School Partnership
+- Guardian linking and verification.
+- Teacher-controlled field-level sharing.
+- Home activity assignments and instructions.
+- Guardian completion records and observations.
+- Teacher review and response.
+- Revocable access and consent records.
+- Optional encrypted synchronization only after security review; local-only use remains supported.
 
-**Exit criteria:** tenant isolation, permission tests, consent workflows, auditability, and security review pass before pilot deployment.
+**Exit:** guardian can see and update only explicitly permitted information; revoke access immediately on the device and correctly queue remote revocation if sync is enabled.
 
-## M8 — AR expansion and validated domain packs
-- Additional AR scenes and stationary tabletop interactions.
+## M8 — AR expansion and accessibility validation
+- Additional stationary tabletop AR activities.
 - Device capability matrix and reliable 2D fallback.
-- Domain-specific content packs for speech/language, occupational therapy, and cognitive rehabilitation only after qualified review.
-- Accessibility and usability testing across age groups and supported devices.
+- Age-specific student experience and accessibility options.
+- Qualified review for any specialist-domain activity packs.
+- Usability testing with teachers, guardians, and representative student age groups.
 
-**Exit criteria:** each pack has named reviewers, versioned content, test evidence, accessibility review, and documented limitations.
+**Exit:** supported devices, accessibility behavior, activity content review, and limitations are documented and tested.
 
 ## Release gates
 No production release before:
-- Android and Unity integration tests pass on the supported device matrix.
+- Android and Unity integration tests pass on supported devices.
 - Offline behavior and data recovery are verified.
-- Privacy, security, consent, deletion, and access-control reviews pass.
-- Accessibility and specialist usability reviews pass.
-- Activity content is reviewed by qualified domain specialists.
+- Privacy, guardian consent, role boundaries, sharing, deletion, and access-control reviews pass.
+- Accessibility and teacher/guardian/student usability reviews pass.
+- Activity content is appropriately reviewed.
 - No critical or high-severity defects remain open.
