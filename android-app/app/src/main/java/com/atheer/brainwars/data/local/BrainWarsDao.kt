@@ -1,0 +1,94 @@
+package com.atheer.brainwars.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface BrainWarsDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertBeneficiary(value: BeneficiaryEntity)
+
+    @Query("SELECT * FROM beneficiaries WHERE archived = 0 ORDER BY updatedAt DESC")
+    fun observeBeneficiaries(): Flow<List<BeneficiaryEntity>>
+
+    @Query("SELECT * FROM beneficiaries WHERE teacherUserId = :teacherId AND archived = 0 ORDER BY updatedAt DESC")
+    fun observeTeacherBeneficiaries(teacherId: String): Flow<List<BeneficiaryEntity>>
+
+    @Query("SELECT * FROM beneficiaries WHERE id = :studentId AND teacherUserId = :teacherId AND archived = 0 LIMIT 1")
+    suspend fun getBeneficiaryForTeacher(studentId: String, teacherId: String): BeneficiaryEntity?
+
+    @Query("UPDATE beneficiaries SET displayName = :displayName, ageBand = :ageBand, updatedAt = :updatedAt WHERE id = :studentId AND teacherUserId = :teacherId AND archived = 0")
+    suspend fun updateBeneficiaryForTeacher(studentId: String, teacherId: String, displayName: String, ageBand: String, updatedAt: Long): Int
+
+    @Query("SELECT * FROM beneficiaries WHERE id = :id LIMIT 1")
+    suspend fun getBeneficiary(id: String): BeneficiaryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertGoal(value: GoalEntity)
+
+    @Query("SELECT * FROM goals WHERE beneficiaryId = :beneficiaryId ORDER BY updatedAt DESC")
+    fun observeGoals(beneficiaryId: String): Flow<List<GoalEntity>>
+
+    @Query("""
+        SELECT goals.* FROM goals
+        INNER JOIN beneficiaries ON beneficiaries.id = goals.beneficiaryId
+        WHERE goals.beneficiaryId = :studentId AND beneficiaries.teacherUserId = :teacherId
+        AND beneficiaries.archived = 0 ORDER BY goals.updatedAt DESC
+    """)
+    fun observeTeacherGoals(studentId: String, teacherId: String): Flow<List<GoalEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertActivity(value: ActivityDefinitionEntity)
+
+    @Query("SELECT * FROM activity_definitions WHERE reviewStatus = 'approved' ORDER BY title COLLATE NOCASE")
+    fun observeApprovedActivities(): Flow<List<ActivityDefinitionEntity>>
+
+    @Query("SELECT * FROM activity_definitions WHERE id = :id LIMIT 1")
+    suspend fun getActivity(id: String): ActivityDefinitionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSession(value: SessionEntity)
+
+    @Query("SELECT * FROM sessions WHERE beneficiaryId = :beneficiaryId ORDER BY createdAt DESC")
+    fun observeSessions(beneficiaryId: String): Flow<List<SessionEntity>>
+
+    @Query("""
+        SELECT sessions.* FROM sessions
+        INNER JOIN beneficiaries ON beneficiaries.id = sessions.beneficiaryId
+        WHERE sessions.beneficiaryId = :studentId AND beneficiaries.teacherUserId = :teacherId
+        AND beneficiaries.archived = 0 ORDER BY sessions.createdAt DESC
+    """)
+    fun observeTeacherSessions(studentId: String, teacherId: String): Flow<List<SessionEntity>>
+
+    @Query("SELECT * FROM sessions WHERE id = :id LIMIT 1")
+    suspend fun getSession(id: String): SessionEntity?
+
+    @Query("UPDATE sessions SET status = :status, startedAt = :startedAt, endedAt = :endedAt, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateSessionState(id: String, status: String, startedAt: Long?, endedAt: Long?, updatedAt: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSessionActivity(value: SessionActivityEntity)
+
+    @Query("SELECT * FROM session_activities WHERE sessionId = :sessionId ORDER BY position")
+    fun observeSessionActivities(sessionId: String): Flow<List<SessionActivityEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAttemptEvent(value: AttemptEventEntity)
+
+    @Query("SELECT * FROM attempt_events WHERE sessionId = :sessionId ORDER BY occurredAt")
+    fun observeAttemptEvents(sessionId: String): Flow<List<AttemptEventEntity>>
+
+    @Query("SELECT * FROM attempt_events WHERE eventId = :eventId LIMIT 1")
+    suspend fun getAttemptEvent(eventId: String): AttemptEventEntity?
+
+    @Transaction
+    suspend fun recordAttemptIfNew(value: AttemptEventEntity): Boolean {
+        if (getAttemptEvent(value.eventId) != null) return false
+        insertAttemptEvent(value)
+        return true
+    }
+}

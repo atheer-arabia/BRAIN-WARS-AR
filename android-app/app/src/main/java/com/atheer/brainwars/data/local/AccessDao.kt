@@ -1,0 +1,253 @@
+package com.atheer.brainwars.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+object UserRoles {
+    const val TEACHER = "teacher"
+    const val GUARDIAN = "guardian"
+    const val STUDENT = "student"
+
+    fun isValid(role: String): Boolean = role == TEACHER || role == GUARDIAN || role == STUDENT
+}
+
+@Dao
+interface AccessDao {
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertUser(user: AppUserEntity)
+
+    @Query("SELECT * FROM app_users WHERE id = :id AND active = 1 LIMIT 1")
+    suspend fun getActiveUser(id: String): AppUserEntity?
+
+    @Query("SELECT * FROM app_users WHERE id = :id AND role = :role AND active = 1 LIMIT 1")
+    suspend fun getActiveUserWithRole(id: String, role: String): AppUserEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertGuardianLink(link: GuardianLinkEntity)
+
+    @Query("""
+        SELECT * FROM guardian_links
+        WHERE guardianUserId = :guardianId AND verificationStatus = 'verified' AND revokedAt IS NULL
+    """)
+    fun observeVerifiedLinksForGuardian(guardianId: String): Flow<List<GuardianLinkEntity>>
+
+    @Query("""
+        SELECT * FROM guardian_links
+        WHERE guardianUserId = :guardianId AND studentId = :studentId
+        AND verificationStatus = 'verified' AND revokedAt IS NULL LIMIT 1
+    """)
+    suspend fun getVerifiedLink(guardianId: String, studentId: String): GuardianLinkEntity?
+
+    @Query("""
+        UPDATE guardian_links SET verificationStatus = :status, linkedAt = :linkedAt, revokedAt = NULL
+        WHERE guardianUserId = :guardianId AND studentId = :studentId
+    """)
+    suspend fun reactivateGuardianLink(guardianId: String, studentId: String, status: String, linkedAt: Long): Int
+
+    @Query("UPDATE guardian_links SET revokedAt = :revokedAt WHERE id = :linkId AND revokedAt IS NULL")
+    suspend fun revokeGuardianLink(linkId: String, revokedAt: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertConsent(consent: ConsentRecordEntity)
+
+    @Query("""
+        SELECT * FROM consent_records
+        WHERE studentId = :studentId AND guardianUserId = :guardianId
+        AND consentType = :consentType AND status = 'granted'
+        AND revokedAt IS NULL AND (expiresAt IS NULL OR expiresAt > :now)
+        ORDER BY recordedAt DESC LIMIT 1
+    """)
+    suspend fun getActiveConsent(studentId: String, guardianId: String, consentType: String, now: Long): ConsentRecordEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSharingGrant(grant: SharingGrantEntity)
+
+    @Query("""
+        SELECT * FROM sharing_grants
+        WHERE studentId = :studentId AND guardianUserId = :guardianId
+        AND revokedAt IS NULL
+    """)
+    fun observeActiveSharingGrants(studentId: String, guardianId: String): Flow<List<SharingGrantEntity>>
+
+    @Query("""
+        SELECT * FROM sharing_grants
+        WHERE studentId = :studentId AND guardianUserId = :guardianId
+        AND fieldKey = :fieldKey AND revokedAt IS NULL LIMIT 1
+    """)
+    suspend fun getActiveGrant(studentId: String, guardianId: String, fieldKey: String): SharingGrantEntity?
+
+    @Query("""
+        UPDATE sharing_grants SET grantedByTeacherId = :teacherId, grantedAt = :grantedAt, revokedAt = NULL
+        WHERE studentId = :studentId AND guardianUserId = :guardianId AND fieldKey = :fieldKey
+    """)
+    suspend fun reactivateSharingGrant(studentId: String, guardianId: String, fieldKey: String, teacherId: String, grantedAt: Long): Int
+
+    @Query("UPDATE sharing_grants SET revokedAt = :revokedAt WHERE id = :grantId AND revokedAt IS NULL")
+    suspend fun revokeSharingGrant(grantId: String, revokedAt: Long): Int
+
+    @Query("""
+        SELECT beneficiaries.* FROM beneficiaries
+        INNER JOIN guardian_links ON guardian_links.studentId = beneficiaries.id
+        WHERE guardian_links.guardianUserId = :guardianId
+        AND guardian_links.verificationStatus = 'verified'
+        AND guardian_links.revokedAt IS NULL
+        AND beneficiaries.archived = 0
+        ORDER BY beneficiaries.displayName COLLATE NOCASE
+    """)
+    fun observeLinkedStudentProfiles(guardianId: String): Flow<List<BeneficiaryEntity>>
+
+    @Query("""
+        SELECT beneficiaries.displayName FROM beneficiaries
+        INNER JOIN guardian_links ON guardian_links.studentId = beneficiaries.id
+        INNER JOIN consent_records ON consent_records.studentId = beneficiaries.id
+            AND consent_records.guardianUserId = guardian_links.guardianUserId
+        INNER JOIN sharing_grants ON sharing_grants.studentId = beneficiaries.id
+            AND sharing_grants.guardianUserId = guardian_links.guardianUserId
+        WHERE beneficiaries.id = :studentId
+        AND guardian_links.guardianUserId = :guardianId
+        AND guardian_links.verificationStatus = 'verified' AND guardian_links.revokedAt IS NULL
+        AND consent_records.consentType = 'student_data_sharing'
+        AND consent_records.status = 'granted' AND consent_records.revokedAt IS NULL
+        AND (consent_records.expiresAt IS NULL OR consent_records.expiresAt > :now)
+        AND sharing_grants.fieldKey = 'student_name' AND sharing_grants.revokedAt IS NULL
+        AND beneficiaries.archived = 0 LIMIT 1
+    """)
+    suspend fun getGuardianVisibleStudentName(guardianId: String, studentId: String, now: Long): String?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertHomeAssignment(assignment: HomePracticeAssignmentEntity)
+
+    @Query("""
+        SELECT home_practice_assignments.* FROM home_practice_assignments
+        INNER JOIN guardian_links ON guardian_links.studentId = home_practice_assignments.studentId
+            AND guardian_links.guardianUserId = home_practice_assignments.guardianUserId
+        INNER JOIN consent_records ON consent_records.studentId = home_practice_assignments.studentId
+            AND consent_records.guardianUserId = home_practice_assignments.guardianUserId
+        INNER JOIN sharing_grants ON sharing_grants.studentId = home_practice_assignments.studentId
+            AND sharing_grants.guardianUserId = home_practice_assignments.guardianUserId
+        WHERE home_practice_assignments.guardianUserId = :guardianId
+        AND home_practice_assignments.studentId = :studentId
+        AND guardian_links.verificationStatus = 'verified' AND guardian_links.revokedAt IS NULL
+        AND consent_records.consentType = 'student_data_sharing'
+        AND consent_records.status = 'granted' AND consent_records.revokedAt IS NULL
+        AND (consent_records.expiresAt IS NULL OR consent_records.expiresAt > :now)
+        AND sharing_grants.fieldKey = 'home_practice' AND sharing_grants.revokedAt IS NULL
+        ORDER BY home_practice_assignments.createdAt DESC
+    """)
+    fun observeAuthorizedHomeAssignments(guardianId: String, studentId: String, now: Long): Flow<List<HomePracticeAssignmentEntity>>
+
+    @Query("""
+        SELECT * FROM home_practice_assignments
+        WHERE id = :assignmentId AND guardianUserId = :guardianId AND studentId = :studentId LIMIT 1
+    """)
+    suspend fun getGuardianAssignment(assignmentId: String, guardianId: String, studentId: String): HomePracticeAssignmentEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertGuardianFeedback(feedback: GuardianFeedbackEntity)
+
+    @Query("""
+        SELECT beneficiaries.id FROM beneficiaries
+        WHERE beneficiaries.id = :studentId AND beneficiaries.teacherUserId = :teacherId
+        AND beneficiaries.archived = 0 LIMIT 1
+    """)
+    suspend fun teacherOwnsStudent(teacherId: String, studentId: String): String?
+
+    @Query("SELECT * FROM activity_definitions WHERE id = :activityId AND reviewStatus = 'approved' LIMIT 1")
+    suspend fun getApprovedActivity(activityId: String): ActivityDefinitionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertActivityAssignment(assignment: ActivityAssignmentEntity)
+
+    @Query("""
+        SELECT activity_assignments.* FROM activity_assignments
+        INNER JOIN beneficiaries ON beneficiaries.id = activity_assignments.studentId
+        WHERE activity_assignments.studentId = :studentId
+        AND beneficiaries.teacherUserId = :teacherId
+        AND beneficiaries.archived = 0
+        ORDER BY activity_assignments.createdAt DESC
+    """)
+    fun observeTeacherAssignments(teacherId: String, studentId: String): Flow<List<ActivityAssignmentEntity>>
+
+    @Query("""
+        SELECT activity_assignments.* FROM activity_assignments
+        INNER JOIN activity_definitions ON activity_definitions.id = activity_assignments.activityId
+        WHERE activity_assignments.studentId = :studentId
+        AND activity_assignments.status IN ('assigned', 'in_progress')
+        AND activity_definitions.reviewStatus = 'approved'
+        ORDER BY activity_assignments.createdAt DESC
+    """)
+    fun observeStudentAssignments(studentId: String): Flow<List<ActivityAssignmentEntity>>
+
+    @Query("""
+        UPDATE activity_assignments SET status = :status, completedAt = :completedAt
+        WHERE id = :assignmentId AND studentId = :studentId
+    """)
+    suspend fun updateStudentAssignmentStatus(assignmentId: String, studentId: String, status: String, completedAt: Long?): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAuditEvent(event: AuditEventEntity)
+
+    @Query("SELECT * FROM audit_events WHERE studentId = :studentId ORDER BY occurredAt DESC")
+    fun observeStudentAuditEvents(studentId: String): Flow<List<AuditEventEntity>>
+
+    @Transaction
+    suspend fun canGuardianReadField(
+        guardianId: String,
+        studentId: String,
+        fieldKey: String,
+        now: Long
+    ): Boolean {
+        val link = getVerifiedLink(guardianId, studentId) ?: return false
+        val consent = getActiveConsent(studentId, guardianId, "student_data_sharing", now) ?: return false
+        val grant = getActiveGrant(studentId, guardianId, fieldKey) ?: return false
+        return link.revokedAt == null && consent.revokedAt == null && grant.revokedAt == null
+    }
+
+    @Transaction
+    suspend fun createStudentAssignmentIfAuthorized(
+        assignment: ActivityAssignmentEntity
+    ): Boolean {
+        if (getActiveUserWithRole(assignment.assignedByTeacherId, UserRoles.TEACHER) == null) return false
+        if (teacherOwnsStudent(assignment.assignedByTeacherId, assignment.studentId) == null) return false
+        if (getApprovedActivity(assignment.activityId) == null) return false
+        insertActivityAssignment(assignment)
+        insertAuditEvent(
+            AuditEventEntity(
+                id = "assignment:${assignment.id}",
+                actorUserId = assignment.assignedByTeacherId,
+                studentId = assignment.studentId,
+                action = "activity_assigned",
+                targetType = "activity_assignment",
+                targetId = assignment.id,
+                occurredAt = assignment.createdAt
+            )
+        )
+        return true
+    }
+
+    @Transaction
+    suspend fun recordGuardianFeedbackIfAuthorized(feedback: GuardianFeedbackEntity): Boolean {
+        if (getActiveUserWithRole(feedback.guardianUserId, UserRoles.GUARDIAN) == null) return false
+        if (getVerifiedLink(feedback.guardianUserId, feedback.studentId) == null) return false
+        if (getActiveConsent(feedback.studentId, feedback.guardianUserId, "student_data_sharing", feedback.createdAt) == null) return false
+        if (getActiveGrant(feedback.studentId, feedback.guardianUserId, "home_practice") == null) return false
+        if (getGuardianAssignment(feedback.assignmentId, feedback.guardianUserId, feedback.studentId) == null) return false
+        insertGuardianFeedback(feedback)
+        insertAuditEvent(
+            AuditEventEntity(
+                id = "feedback:${feedback.id}",
+                actorUserId = feedback.guardianUserId,
+                studentId = feedback.studentId,
+                action = "guardian_feedback_submitted",
+                targetType = "home_practice_assignment",
+                targetId = feedback.assignmentId,
+                occurredAt = feedback.createdAt
+            )
+        )
+        return true
+    }
+}

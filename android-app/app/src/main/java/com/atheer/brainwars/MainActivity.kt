@@ -1,0 +1,286 @@
+package com.atheer.brainwars
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.atheer.brainwars.data.local.AppUserEntity
+import com.atheer.brainwars.data.local.BeneficiaryEntity
+import com.atheer.brainwars.data.local.GoalEntity
+import com.atheer.brainwars.data.local.UserRoles
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+private enum class AppSpace(val title: String) {
+    TEACHER("مساحة المعلم"),
+    GUARDIAN("مساحة ولي الأمر"),
+    STUDENT("مساحة الطالب")
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent { BrainWarsApp() }
+    }
+}
+
+@Composable
+private fun BrainWarsApp() {
+    var selectedSpace by remember { mutableStateOf<AppSpace?>(null) }
+    MaterialTheme {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("BRAIN WARS AR", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                    Text("التعلّم ينمو خطوة بخطوة", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (selectedSpace == null) {
+                    SectionTitle("اختر مساحة الاستخدام", "ثلاث تجارب مستقلة ضمن منظومة تعليمية واحدة.")
+                    RoleCard(AppSpace.TEACHER.title, "إدارة الطلاب والأهداف التعليمية وبناء الأنشطة ومتابعة النتائج.") { selectedSpace = AppSpace.TEACHER }
+                    RoleCard(AppSpace.GUARDIAN.title, "متابعة الملخصات والأنشطة المنزلية التي يشاركها المعلم.") { selectedSpace = AppSpace.GUARDIAN }
+                    RoleCard(AppSpace.STUDENT.title, "الوصول إلى الأنشطة المخصصة وتجربة التعلم التفاعلي.") { selectedSpace = AppSpace.STUDENT }
+                } else {
+                    OutlinedButton(onClick = { selectedSpace = null }) { Text("العودة إلى المساحات") }
+                    when (selectedSpace) {
+                        AppSpace.TEACHER -> TeacherSpace()
+                        AppSpace.GUARDIAN -> GuardianSpace()
+                        AppSpace.STUDENT -> StudentSpace()
+                        null -> Unit
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("ATHEER  •  BRAIN WARS AR  •  نموذج تطوير محلي", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoleCard(title: String, description: String, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(description, style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) { Text("فتح $title") }
+        }
+    }
+}
+
+@Composable
+private fun TeacherSpace() {
+    val app = LocalContext.current.applicationContext as BrainWarsApplication
+    val dao = app.database.brainWarsDao()
+    val scope = rememberCoroutineScope()
+    var teacherId by remember { mutableStateOf(app.localSessionStore.teacherId()) }
+    var teacherName by remember { mutableStateOf(app.localSessionStore.teacherName().orEmpty()) }
+    var inputName by remember { mutableStateOf("") }
+
+    if (teacherId == null) {
+        SectionTitle("إعداد مساحة المعلم", "أنشئ ملفاً محلياً على هذا الجهاز لبدء النموذج الأولي.")
+        OutlinedTextField(inputName, { inputName = it }, label = { Text("اسم المعلم") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(
+            onClick = {
+                val name = inputName.trim()
+                if (name.isNotEmpty()) {
+                    val id = UUID.randomUUID().toString()
+                    scope.launch {
+                        app.accessDao.insertUser(AppUserEntity(id, name, UserRoles.TEACHER, System.currentTimeMillis()))
+                        app.localSessionStore.saveTeacher(id, name)
+                        teacherName = name
+                        teacherId = id
+                    }
+                }
+            },
+            enabled = inputName.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("إنشاء مساحة المعلم") }
+        InfoNote("هذا ملف محلي تجريبي وليس حساباً محمياً بكلمة مرور أو وسيلة تحقق.")
+    } else {
+        val students by dao.observeTeacherBeneficiaries(teacherId!!).collectAsState(initial = emptyList())
+        TeacherDashboard(
+            teacherName = teacherName,
+            students = students,
+            onAddStudent = { name, ageBand ->
+                scope.launch {
+                    val now = System.currentTimeMillis()
+                    dao.insertBeneficiary(
+                        BeneficiaryEntity(
+                            id = UUID.randomUUID().toString(),
+                            displayName = name,
+                            ageBand = ageBand,
+                            teacherUserId = teacherId!!,
+                            createdAt = now,
+                            updatedAt = now
+                        )
+                    )
+                }
+            },
+            onReset = {
+                app.localSessionStore.clearTeacher()
+                teacherId = null
+                teacherName = ""
+            }
+        )
+    }
+}
+
+@Composable
+private fun TeacherDashboard(
+    teacherName: String,
+    students: List<BeneficiaryEntity>,
+    onAddStudent: (String, String) -> Unit,
+    onReset: () -> Unit
+) {
+    var studentName by remember { mutableStateOf("") }
+    var ageBand by remember { mutableStateOf("6–8") }
+    var selectedStudent by remember { mutableStateOf<BeneficiaryEntity?>(null) }
+    SectionTitle("مساحة المعلم", "مرحباً، $teacherName")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MetricCard("ملفات الطلاب", students.size.toString(), Modifier.weight(1f))
+        MetricCard("نمط العمل", "دون إنترنت", Modifier.weight(1f))
+    }
+    SectionTitle("إضافة طالب", "أنشئ ملفاً تعليمياً مختصراً. تجنب إدخال معلومات حساسة.")
+    OutlinedTextField(studentName, { studentName = it }, label = { Text("اسم الطالب أو الاسم المختصر") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+    OutlinedTextField(ageBand, { ageBand = it }, label = { Text("الفئة العمرية") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+    Button(
+        onClick = {
+            val clean = studentName.trim()
+            if (clean.isNotEmpty() && ageBand.isNotBlank()) {
+                onAddStudent(clean, ageBand.trim())
+                studentName = ""
+            }
+        },
+        enabled = studentName.isNotBlank() && ageBand.isNotBlank(),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("حفظ ملف الطالب") }
+
+    SectionTitle("ملفات الطلاب", "الملفات المنشأة ضمن مساحة المعلم الحالية.")
+    if (students.isEmpty()) {
+        InfoNote("لا توجد ملفات بعد. أضف أول طالب لبدء إعداد الأهداف.")
+    } else {
+        students.forEach { student ->
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(student.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("الفئة العمرية: ${student.ageBand}", style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { selectedStudent = student }) { Text("فتح الأهداف التعليمية") }
+                }
+            }
+        }
+    }
+    selectedStudent?.let { GoalEditor(it) }
+    OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { Text("إنهاء مساحة المعلم على هذا الجهاز") }
+    InfoNote("هذه نسخة محلية أولية: لا يوجد تسجيل دخول أو ربط فعلي بولي الأمر أو الطالب حتى الآن.")
+}
+
+@Composable
+private fun GoalEditor(student: BeneficiaryEntity) {
+    val dao = (LocalContext.current.applicationContext as BrainWarsApplication).database.brainWarsDao()
+    val scope = rememberCoroutineScope()
+    val goals by dao.observeTeacherGoals(student.id, student.teacherUserId).collectAsState(initial = emptyList())
+    var title by remember(student.id) { mutableStateOf("") }
+    var description by remember(student.id) { mutableStateOf("") }
+    SectionTitle("أهداف ${student.displayName}", "أهداف تعليمية قابلة للمتابعة وليست تشخيصاً.")
+    OutlinedTextField(title, { title = it }, label = { Text("عنوان الهدف") }, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(description, { description = it }, label = { Text("وصف مختصر (اختياري)") }, modifier = Modifier.fillMaxWidth())
+    Button(
+        onClick = {
+            val clean = title.trim()
+            if (clean.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                scope.launch {
+                    dao.insertGoal(GoalEntity(UUID.randomUUID().toString(), student.id, clean, description.trim(), createdAt = now, updatedAt = now))
+                    title = ""
+                    description = ""
+                }
+            }
+        },
+        enabled = title.isNotBlank(),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("إضافة هدف") }
+    if (goals.isEmpty()) InfoNote("لم تتم إضافة أهداف لهذا الطالب بعد.")
+    else goals.forEach { DashboardItem(it.title, it.description.ifBlank { "لا يوجد وصف إضافي." }) }
+}
+
+@Composable
+private fun GuardianSpace() {
+    SectionTitle("مساحة ولي الأمر", "ستظهر هنا بيانات الأبناء المرتبطين بك بعد إكمال التحقق والموافقة.")
+    DashboardItem("ملخص التقدم", "لن تظهر إلا الحقول التي يشاركها المعلم صراحةً.")
+    DashboardItem("الأنشطة المنزلية", "متابعة الأنشطة وتسجيل الملاحظات بعد تفعيل الربط.")
+    InfoNote("لم نفعّل بيانات تجريبية أو وصولاً تلقائياً. يلزم ربط موثق وموافقة وصلاحيات مشاركة.")
+}
+
+@Composable
+private fun StudentSpace() {
+    SectionTitle("مساحة الطالب", "ستظهر أنشطتك بعد أن يخصصها المعلم لملفك.")
+    DashboardItem("أنشطتي", "أنشطة تعليمية معتمدة ومخصصة لك.")
+    DashboardItem("ابدأ نشاطاً", "تشغيل النشاط التفاعلي بعد ربط محرك الأنشطة.")
+    DashboardItem("تقدمي", "مؤشرات بسيطة مرتبطة بمحاولاتك ونتائج الأنشطة.")
+    InfoNote("لا توجد أنشطة افتراضية أو بيانات طلاب مشتركة في هذه النسخة.")
+}
+
+@Composable
+private fun SectionTitle(title: String, subtitle: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun DashboardItem(title: String, description: String) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun InfoNote(message: String) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Text(message, Modifier.padding(14.dp), style = MaterialTheme.typography.bodySmall)
+    }
+}
