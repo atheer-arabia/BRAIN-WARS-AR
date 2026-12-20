@@ -198,6 +198,53 @@ interface AccessDao {
     }
 
     @Transaction
+    suspend fun recordGuardianConsentIfAuthorized(consent: ConsentRecordEntity): Boolean {
+        if (getActiveUserWithRole(consent.guardianUserId, UserRoles.GUARDIAN) == null) return false
+        if (getVerifiedLink(consent.guardianUserId, consent.studentId) == null) return false
+        if (consent.consentType != "student_data_sharing") return false
+        if (consent.status != "granted" && consent.status != "revoked") return false
+        insertConsent(consent)
+        insertAuditEvent(
+            AuditEventEntity(
+                id = "consent:" + consent.id,
+                actorUserId = consent.guardianUserId,
+                studentId = consent.studentId,
+                action = "guardian_consent_" + consent.status,
+                targetType = "consent_record",
+                targetId = consent.id,
+                occurredAt = consent.recordedAt
+            )
+        )
+        return true
+    }
+
+    @Transaction
+    suspend fun createHomePracticeAssignmentIfAuthorized(
+        assignment: HomePracticeAssignmentEntity
+    ): Boolean {
+        if (getActiveUserWithRole(assignment.assignedByTeacherId, UserRoles.TEACHER) == null) return false
+        if (getActiveUserWithRole(assignment.guardianUserId, UserRoles.GUARDIAN) == null) return false
+        if (teacherOwnsStudent(assignment.assignedByTeacherId, assignment.studentId) == null) return false
+        if (getVerifiedLink(assignment.guardianUserId, assignment.studentId) == null) return false
+        if (getActiveConsent(assignment.studentId, assignment.guardianUserId, "student_data_sharing", assignment.createdAt) == null) return false
+        if (getActiveGrant(assignment.studentId, assignment.guardianUserId, "home_practice") == null) return false
+        if (getApprovedActivity(assignment.activityId) == null) return false
+        insertHomeAssignment(assignment)
+        insertAuditEvent(
+            AuditEventEntity(
+                id = "home-assignment:" + assignment.id,
+                actorUserId = assignment.assignedByTeacherId,
+                studentId = assignment.studentId,
+                action = "home_practice_assigned",
+                targetType = "home_practice_assignment",
+                targetId = assignment.id,
+                occurredAt = assignment.createdAt
+            )
+        )
+        return true
+    }
+
+    @Transaction
     suspend fun verifyGuardianLinkIfAuthorized(
         teacherId: String,
         guardianId: String,
