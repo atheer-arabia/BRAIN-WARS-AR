@@ -30,6 +30,13 @@ interface BrainWarsDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertGoal(value: GoalEntity)
 
+    @Transaction
+    suspend fun addGoalForTeacher(value: GoalEntity, teacherId: String): Boolean {
+        if (getBeneficiaryForTeacher(value.beneficiaryId, teacherId) == null) return false
+        insertGoal(value)
+        return true
+    }
+
     @Query("SELECT * FROM goals WHERE beneficiaryId = :beneficiaryId ORDER BY updatedAt DESC")
     fun observeGoals(beneficiaryId: String): Flow<List<GoalEntity>>
 
@@ -44,8 +51,33 @@ interface BrainWarsDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertActivity(value: ActivityDefinitionEntity)
 
+    @Query("SELECT * FROM app_users WHERE id = :teacherId AND role = 'teacher' AND active = 1 LIMIT 1")
+    suspend fun getTeacherUser(teacherId: String): AppUserEntity?
+
+    @Transaction
+    suspend fun saveActivityDraftForTeacher(value: ActivityDefinitionEntity): Boolean {
+        if (value.reviewStatus != "draft" || value.authorTeacherId.isBlank()) return false
+        if (getTeacherUser(value.authorTeacherId) == null) return false
+        insertActivity(value)
+        return true
+    }
+
+    @Query("""
+        SELECT * FROM activity_definitions
+        WHERE id = :activityId AND authorTeacherId = :teacherId AND reviewStatus = 'draft'
+        LIMIT 1
+    """)
+    suspend fun getTeacherDraft(activityId: String, teacherId: String): ActivityDefinitionEntity?
+
     @Query("SELECT * FROM activity_definitions WHERE reviewStatus = 'approved' ORDER BY title COLLATE NOCASE")
     fun observeApprovedActivities(): Flow<List<ActivityDefinitionEntity>>
+
+    @Query("""
+        SELECT * FROM activity_definitions
+        WHERE authorTeacherId = :teacherId AND reviewStatus = 'draft'
+        ORDER BY updatedAt DESC
+    """)
+    fun observeTeacherActivityDrafts(teacherId: String): Flow<List<ActivityDefinitionEntity>>
 
     @Query("SELECT * FROM activity_definitions WHERE id = :id LIMIT 1")
     suspend fun getActivity(id: String): ActivityDefinitionEntity?
