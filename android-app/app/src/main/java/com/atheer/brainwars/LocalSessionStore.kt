@@ -1,7 +1,6 @@
 package com.atheer.brainwars
 
 import android.content.Context
-import java.util.UUID
 
 /**
  * Single-device prototype identity only.
