@@ -163,4 +163,35 @@ class AccessControlTest {
         assertFalse(accessDao.canGuardianReadField("guardian-revoke", "student-revoke", "student_name", now + 3))
     }
 
+    @Test
+    fun teacherCannotAddGoalOrSessionToAnotherTeachersStudent() = runBlocking {
+        val now = System.currentTimeMillis()
+        accessDao.insertUser(AppUserEntity("teacher-own", "Own", UserRoles.TEACHER, now))
+        accessDao.insertUser(AppUserEntity("teacher-other", "Other", UserRoles.TEACHER, now))
+        brainDao.insertBeneficiary(
+            BeneficiaryEntity(
+                id = "student-own", displayName = "Student", ageBand = "6-8",
+                teacherUserId = "teacher-own", createdAt = now, updatedAt = now
+            )
+        )
+
+        assertFalse(
+            brainDao.addGoalForTeacher(
+                GoalEntity("goal-x", "student-own", "Goal", createdAt = now, updatedAt = now),
+                "teacher-other"
+            )
+        )
+        assertFalse(
+            brainDao.createSessionForTeacher(
+                SessionEntity("session-x", "student-own", createdAt = now, updatedAt = now),
+                "teacher-other"
+            )
+        )
+        assertTrue(
+            brainDao.addGoalForTeacher(
+                GoalEntity("goal-own", "student-own", "Goal", createdAt = now, updatedAt = now),
+                "teacher-own"
+            )
+        )
+    }
 }

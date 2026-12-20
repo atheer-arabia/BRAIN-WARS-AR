@@ -12,9 +12,6 @@ interface BrainWarsDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertBeneficiary(value: BeneficiaryEntity)
 
-    @Query("SELECT * FROM beneficiaries WHERE archived = 0 ORDER BY updatedAt DESC")
-    fun observeBeneficiaries(): Flow<List<BeneficiaryEntity>>
-
     @Query("SELECT * FROM beneficiaries WHERE teacherUserId = :teacherId AND archived = 0 ORDER BY updatedAt DESC")
     fun observeTeacherBeneficiaries(teacherId: String): Flow<List<BeneficiaryEntity>>
 
@@ -36,9 +33,6 @@ interface BrainWarsDao {
         insertGoal(value)
         return true
     }
-
-    @Query("SELECT * FROM goals WHERE beneficiaryId = :beneficiaryId ORDER BY updatedAt DESC")
-    fun observeGoals(beneficiaryId: String): Flow<List<GoalEntity>>
 
     @Query("""
         SELECT goals.* FROM goals
@@ -126,9 +120,6 @@ interface BrainWarsDao {
     }
 
 
-    @Query("SELECT * FROM sessions WHERE beneficiaryId = :beneficiaryId ORDER BY createdAt DESC")
-    fun observeSessions(beneficiaryId: String): Flow<List<SessionEntity>>
-
     @Query("""
         SELECT sessions.* FROM sessions
         INNER JOIN beneficiaries ON beneficiaries.id = sessions.beneficiaryId
@@ -177,9 +168,6 @@ interface BrainWarsDao {
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAttemptEvent(value: AttemptEventEntity)
-
-    @Query("SELECT * FROM attempt_events WHERE sessionId = :sessionId ORDER BY occurredAt")
-    fun observeAttemptEvents(sessionId: String): Flow<List<AttemptEventEntity>>
 
     @Query("SELECT * FROM attempt_events WHERE eventId = :eventId LIMIT 1")
     suspend fun getAttemptEvent(eventId: String): AttemptEventEntity?
