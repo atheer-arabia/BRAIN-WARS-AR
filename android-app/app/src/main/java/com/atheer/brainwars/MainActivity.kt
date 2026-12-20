@@ -129,6 +129,7 @@ private fun TeacherSpace() {
     } else {
         val students by dao.observeTeacherBeneficiaries(teacherId!!).collectAsState(initial = emptyList())
         TeacherDashboard(
+            teacherId = teacherId!!,
             teacherName = teacherName,
             students = students,
             onAddStudent = { name, ageBand ->
@@ -157,6 +158,7 @@ private fun TeacherSpace() {
 
 @Composable
 private fun TeacherDashboard(
+    teacherId: String,
     teacherName: String,
     students: List<BeneficiaryEntity>,
     onAddStudent: (String, String) -> Unit,
@@ -200,6 +202,7 @@ private fun TeacherDashboard(
         }
     }
     selectedStudent?.let { GoalEditor(it) }
+    ActivityDraftEditor(teacherId)
     OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { Text("إنهاء مساحة المعلم على هذا الجهاز") }
     InfoNote("هذه نسخة محلية أولية: لا يوجد تسجيل دخول أو ربط فعلي بولي الأمر أو الطالب حتى الآن.")
 }
@@ -220,7 +223,10 @@ private fun GoalEditor(student: BeneficiaryEntity) {
             if (clean.isNotEmpty()) {
                 val now = System.currentTimeMillis()
                 scope.launch {
-                    dao.insertGoal(GoalEntity(UUID.randomUUID().toString(), student.id, clean, description.trim(), createdAt = now, updatedAt = now))
+                    dao.addGoalForTeacher(
+                        GoalEntity(UUID.randomUUID().toString(), student.id, clean, description.trim(), createdAt = now, updatedAt = now),
+                        student.teacherUserId
+                    )
                     title = ""
                     description = ""
                 }
@@ -231,6 +237,59 @@ private fun GoalEditor(student: BeneficiaryEntity) {
     ) { Text("إضافة هدف") }
     if (goals.isEmpty()) InfoNote("لم تتم إضافة أهداف لهذا الطالب بعد.")
     else goals.forEach { DashboardItem(it.title, it.description.ifBlank { "لا يوجد وصف إضافي." }) }
+}
+
+@Composable
+private fun ActivityDraftEditor(teacherId: String) {
+    val dao = (LocalContext.current.applicationContext as BrainWarsApplication).database.brainWarsDao()
+    val scope = rememberCoroutineScope()
+    val drafts by dao.observeTeacherActivityDrafts(teacherId).collectAsState(initial = emptyList())
+    var title by remember { mutableStateOf("") }
+    var domain by remember { mutableStateOf("الإدراك البصري") }
+    var objective by remember { mutableStateOf("") }
+
+    SectionTitle("استوديو الأنشطة", "أنشئ مسودة من قالب محدود؛ لا تُتاح للطلاب قبل مراجعتها واعتمادها.")
+    OutlinedTextField(title, { title = it }, label = { Text("اسم النشاط") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+    OutlinedTextField(domain, { domain = it }, label = { Text("المجال التعليمي") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+    OutlinedTextField(objective, { objective = it }, label = { Text("الهدف التعليمي") }, modifier = Modifier.fillMaxWidth())
+    Button(
+        onClick = {
+            val cleanTitle = title.trim()
+            val cleanObjective = objective.trim()
+            if (cleanTitle.isNotEmpty() && cleanObjective.isNotEmpty()) {
+                val now = System.currentTimeMillis()
+                scope.launch {
+                    dao.saveActivityDraftForTeacher(
+                        com.atheer.brainwars.data.local.ActivityDefinitionEntity(
+                            id = UUID.randomUUID().toString(),
+                            title = cleanTitle,
+                            skillDomain = domain.trim().ifBlank { "عام" },
+                            objective = cleanObjective,
+                            authorTeacherId = teacherId,
+                            definitionJson = """{"template":"matching","input":"tap","feedback":"visual","schemaVersion":1}""",
+                            reviewStatus = "draft",
+                            supports2d = true,
+                            supportsAr = false,
+                            updatedAt = now
+                        )
+                    )
+                    title = ""
+                    objective = ""
+                }
+            }
+        },
+        enabled = title.isNotBlank() && objective.isNotBlank(),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("حفظ كمسودة للمراجعة") }
+
+    if (drafts.isNotEmpty()) {
+        Text("مسوداتك", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        drafts.forEach { draft ->
+            DashboardItem(draft.title, "${draft.skillDomain} • بانتظار المراجعة")
+        }
+    } else {
+        InfoNote("لا توجد مسودات أنشطة حتى الآن.")
+    }
 }
 
 @Composable
