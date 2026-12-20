@@ -9,14 +9,23 @@ This document is an engineering baseline, not legal advice or a substitute for a
 - Do not perform facial recognition or facial-emotion inference.
 - Do not include advertising or third-party tracking in beneficiary workflows.
 
-## Children and consent
-Before deployment involving children, define and implement guardian consent, age-appropriate notices, role-based access, and processes for consent withdrawal and deletion requests. Obtain qualified legal and safeguarding review for deployment jurisdictions.
+## Three-role access model
+- **Teacher:** manages assigned student profiles, goals, learning plans, sessions, and progress records.
+- **Guardian:** accesses only linked student profiles and individual fields explicitly shared by the teacher, after verification and valid consent where required.
+- **Student:** accesses only their own age-appropriate assigned activities and permitted progress feedback.
+- Role values are constrained to teacher, guardian, and student. No center, clinic, organization, or staff-network role is part of the current product scope.
 
-## Access control
-- Separate specialist, beneficiary, guardian, and administrative permissions.
-- Guardians see only information explicitly authorized for sharing.
-- Specialist-only notes remain private unless deliberately shared through an approved workflow.
-- Enforce authorization on the data layer, not only in the user interface.
+## Children and consent
+Before deployment involving children, define and implement guardian consent, age-appropriate notices, role-based access, and processes for consent withdrawal and deletion requests. Obtain qualified legal and safeguarding review for deployment jurisdictions. A guardian link alone is not consent to disclose every student record.
+
+## Field-level sharing
+- A guardian link must be verified and active.
+- A valid consent record is required for student data sharing.
+- Each guardian-visible field requires a separate active sharing grant.
+- Revoked links, consent, or grants must immediately deny access in the local data layer.
+- Teacher-private notes are never shared by default.
+- Guardian home-practice feedback is visible to the teacher, not other guardians or students.
+- UI hiding is not an access-control boundary; every read path must enforce authorization.
 
 ## Storage and transmission
 - Keep core workflows local-first.
