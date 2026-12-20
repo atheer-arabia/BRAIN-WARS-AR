@@ -123,7 +123,7 @@ interface AccessDao {
         AND sharing_grants.fieldKey = 'student_name' AND sharing_grants.revokedAt IS NULL
         AND beneficiaries.archived = 0 LIMIT 1
     """)
-    fun observeGuardianVisibleStudentName(guardianId: String, studentId: String, now: Long): Flow<String?>
+    suspend fun getGuardianVisibleStudentNameAtRead(guardianId: String, studentId: String, now: Long): String?
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertHomeAssignment(assignment: HomePracticeAssignmentEntity)
@@ -145,7 +145,7 @@ interface AccessDao {
         AND sharing_grants.fieldKey = 'home_practice' AND sharing_grants.revokedAt IS NULL
         ORDER BY home_practice_assignments.createdAt DESC
     """)
-    fun observeAuthorizedHomeAssignments(guardianId: String, studentId: String, now: Long): Flow<List<HomePracticeAssignmentEntity>>
+    suspend fun getAuthorizedHomeAssignmentsAtRead(guardianId: String, studentId: String, now: Long): List<HomePracticeAssignmentEntity>
 
     @Query("""
         SELECT * FROM home_practice_assignments
