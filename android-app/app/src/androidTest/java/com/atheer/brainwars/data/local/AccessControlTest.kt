@@ -136,4 +136,31 @@ class AccessControlTest {
         assertTrue(accessDao.canGuardianReadField("guardian-exp", "student-exp", "home_practice", now + 5))
         assertFalse(accessDao.canGuardianReadField("guardian-exp", "student-exp", "home_practice", now + 20))
     }
+    @Test
+    fun newerRevokedConsentOverridesEarlierGrant() = runBlocking {
+        val now = System.currentTimeMillis()
+        accessDao.insertUser(AppUserEntity("guardian-revoke", "Guardian", UserRoles.GUARDIAN, now))
+        accessDao.insertGuardianLink(
+            GuardianLinkEntity("link-revoke", "guardian-revoke", "student-revoke", "verified", now)
+        )
+        accessDao.insertConsent(
+            ConsentRecordEntity(
+                "consent-granted", "student-revoke", "guardian-revoke",
+                "student_data_sharing", "granted", now
+            )
+        )
+        accessDao.insertSharingGrant(
+            SharingGrantEntity("grant-revoke", "student-revoke", "guardian-revoke", "student_name", "teacher-z", now)
+        )
+        assertTrue(accessDao.canGuardianReadField("guardian-revoke", "student-revoke", "student_name", now + 1))
+
+        accessDao.insertConsent(
+            ConsentRecordEntity(
+                "consent-withdrawn", "student-revoke", "guardian-revoke",
+                "student_data_sharing", "revoked", now + 2, revokedAt = now + 2
+            )
+        )
+        assertFalse(accessDao.canGuardianReadField("guardian-revoke", "student-revoke", "student_name", now + 3))
+    }
+
 }
