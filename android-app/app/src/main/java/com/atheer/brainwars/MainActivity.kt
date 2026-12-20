@@ -203,6 +203,8 @@ private fun TeacherDashboard(
     }
     selectedStudent?.let { GoalEditor(it) }
     ActivityDraftEditor(teacherId)
+    ActivityLibraryPanel()
+    TeacherAssistantPanel()
     OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) { Text("إنهاء مساحة المعلم على هذا الجهاز") }
     InfoNote("هذه نسخة محلية أولية: لا يوجد تسجيل دخول أو ربط فعلي بولي الأمر أو الطالب حتى الآن.")
 }
@@ -238,6 +240,7 @@ private fun GoalEditor(student: BeneficiaryEntity) {
     if (goals.isEmpty()) InfoNote("لم تتم إضافة أهداف لهذا الطالب بعد.")
     else goals.forEach { DashboardItem(it.title, it.description.ifBlank { "لا يوجد وصف إضافي." }) }
     SessionPlanner(student)
+    ProgressPanel(student)
 }
 
 @Composable
@@ -366,6 +369,71 @@ private fun ActivityDraftEditor(teacherId: String) {
         }
     } else {
         InfoNote("لا توجد مسودات أنشطة حتى الآن.")
+    }
+}
+
+@Composable
+private fun ProgressPanel(student: BeneficiaryEntity) {
+    val dao = (LocalContext.current.applicationContext as BrainWarsApplication).database.brainWarsDao()
+    val sessions by dao.observeTeacherSessions(student.id, student.teacherUserId).collectAsState(initial = emptyList())
+    val attempts by dao.observeTeacherAttemptEvents(student.id, student.teacherUserId).collectAsState(initial = emptyList())
+    val completed = sessions.count { it.status == "completed" }
+
+    SectionTitle("محلل تطور الأداء", "مؤشرات وصفية من الجلسات والمحاولات المسجلة.")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MetricCard("الجلسات المكتملة", completed.toString(), Modifier.weight(1f))
+        MetricCard("المحاولات المسجلة", attempts.size.toString(), Modifier.weight(1f))
+    }
+    InfoNote(
+        if (attempts.isEmpty()) {
+            "لا توجد محاولات مسجلة بعد. لا يمكن استنتاج اتجاه أداء قبل توفر بيانات كافية."
+        } else {
+            "هذه أعداد تشغيلية للمهام المسجلة فقط. لا تمثل تشخيصاً أو حكماً عاماً على قدرات الطالب."
+        }
+    )
+}
+
+@Composable
+private fun ActivityLibraryPanel() {
+    val dao = (LocalContext.current.applicationContext as BrainWarsApplication).database.brainWarsDao()
+    val activities by dao.observeApprovedActivities().collectAsState(initial = emptyList())
+    SectionTitle("مكتبة الأنشطة", "لا تظهر هنا إلا الأنشطة التي تحمل حالة اعتماد.")
+    if (activities.isEmpty()) {
+        InfoNote("المكتبة المعتمدة فارغة حالياً. مسودات المعلمين لا تُعرض للطلاب قبل مراجعتها واعتمادها.")
+    } else {
+        activities.forEach { activity ->
+            DashboardItem(activity.title, "${activity.skillDomain} • ${activity.objective}")
+        }
+    }
+}
+
+@Composable
+private fun TeacherAssistantPanel() {
+    var goal by remember { mutableStateOf("") }
+    var suggestion by remember { mutableStateOf("") }
+    SectionTitle("مساعد المعلم", "قوالب تخطيط محلية تساعد على تنظيم النشاط دون تشخيص أو وصف علاجي.")
+    OutlinedTextField(goal, { goal = it }, label = { Text("اكتب هدفاً تعليمياً") }, modifier = Modifier.fillMaxWidth())
+    Button(
+        onClick = {
+            val normalized = goal.trim()
+            suggestion = when {
+                normalized.contains("مطابقة") || normalized.contains("تمييز") ->
+                    "اقتراح تنظيم: 1) اعرض نموذجاً واحداً بوضوح. 2) ابدأ بخيارين ثم زد الخيارات تدريجياً. 3) سجّل الاستجابة ومستوى المساعدة."
+                normalized.contains("لغة") || normalized.contains("مفرد") || normalized.contains("تسمية") ->
+                    "اقتراح تنظيم: 1) استخدم صوراً مألوفة. 2) قدّم نموذجاً لفظياً قصيراً. 3) امنح وقت استجابة وسجّل نوع التلميح المستخدم."
+                normalized.contains("انتباه") || normalized.contains("تركيز") ->
+                    "اقتراح تنظيم: 1) قسّم المهمة إلى خطوات قصيرة. 2) قلّل المشتتات في النشاط. 3) سجّل مدة المهمة وعدد مرات إعادة التوجيه."
+                normalized.isNotEmpty() ->
+                    "اقتراح عام: حدّد سلوكاً تعليمياً قابلاً للملاحظة، وقدّم نموذجاً واحداً، ثم نفّذ محاولات قصيرة وسجّل النتيجة ومستوى المساعدة."
+                else -> ""
+            }
+        },
+        enabled = goal.isNotBlank(),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("إنشاء مسودة تنظيم") }
+    if (suggestion.isNotBlank()) {
+        InfoNote(suggestion)
+        Text("هذه أفكار تنظيمية عامة تحتاج إلى تقدير المعلم ومراجعة ملاءمتها للطالب.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
