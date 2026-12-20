@@ -14,13 +14,11 @@ class LocalSessionStore(context: Context) {
 
     fun teacherName(): String? = preferences.getString(KEY_TEACHER_NAME, null)
 
-    fun saveTeacher(name: String): String {
-        val id = UUID.randomUUID().toString()
+    fun saveTeacher(id: String, name: String) {
         preferences.edit()
             .putString(KEY_TEACHER_ID, id)
             .putString(KEY_TEACHER_NAME, name.trim())
             .apply()
-        return id
     }
 
     fun clearTeacher() {
