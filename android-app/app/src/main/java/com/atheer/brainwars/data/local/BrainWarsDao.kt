@@ -15,6 +15,15 @@ interface BrainWarsDao {
     @Query("SELECT * FROM beneficiaries WHERE archived = 0 ORDER BY updatedAt DESC")
     fun observeBeneficiaries(): Flow<List<BeneficiaryEntity>>
 
+    @Query("SELECT * FROM beneficiaries WHERE teacherUserId = :teacherId AND archived = 0 ORDER BY updatedAt DESC")
+    fun observeTeacherBeneficiaries(teacherId: String): Flow<List<BeneficiaryEntity>>
+
+    @Query("SELECT * FROM beneficiaries WHERE id = :studentId AND teacherUserId = :teacherId AND archived = 0 LIMIT 1")
+    suspend fun getBeneficiaryForTeacher(studentId: String, teacherId: String): BeneficiaryEntity?
+
+    @Query("UPDATE beneficiaries SET displayName = :displayName, ageBand = :ageBand, updatedAt = :updatedAt WHERE id = :studentId AND teacherUserId = :teacherId AND archived = 0")
+    suspend fun updateBeneficiaryForTeacher(studentId: String, teacherId: String, displayName: String, ageBand: String, updatedAt: Long): Int
+
     @Query("SELECT * FROM beneficiaries WHERE id = :id LIMIT 1")
     suspend fun getBeneficiary(id: String): BeneficiaryEntity?
 
@@ -23,6 +32,14 @@ interface BrainWarsDao {
 
     @Query("SELECT * FROM goals WHERE beneficiaryId = :beneficiaryId ORDER BY updatedAt DESC")
     fun observeGoals(beneficiaryId: String): Flow<List<GoalEntity>>
+
+    @Query("""
+        SELECT goals.* FROM goals
+        INNER JOIN beneficiaries ON beneficiaries.id = goals.beneficiaryId
+        WHERE goals.beneficiaryId = :studentId AND beneficiaries.teacherUserId = :teacherId
+        AND beneficiaries.archived = 0 ORDER BY goals.updatedAt DESC
+    """)
+    fun observeTeacherGoals(studentId: String, teacherId: String): Flow<List<GoalEntity>>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertActivity(value: ActivityDefinitionEntity)
@@ -38,6 +55,14 @@ interface BrainWarsDao {
 
     @Query("SELECT * FROM sessions WHERE beneficiaryId = :beneficiaryId ORDER BY createdAt DESC")
     fun observeSessions(beneficiaryId: String): Flow<List<SessionEntity>>
+
+    @Query("""
+        SELECT sessions.* FROM sessions
+        INNER JOIN beneficiaries ON beneficiaries.id = sessions.beneficiaryId
+        WHERE sessions.beneficiaryId = :studentId AND beneficiaries.teacherUserId = :teacherId
+        AND beneficiaries.archived = 0 ORDER BY sessions.createdAt DESC
+    """)
+    fun observeTeacherSessions(studentId: String, teacherId: String): Flow<List<SessionEntity>>
 
     @Query("SELECT * FROM sessions WHERE id = :id LIMIT 1")
     suspend fun getSession(id: String): SessionEntity?
