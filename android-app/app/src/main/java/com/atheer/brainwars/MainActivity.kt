@@ -197,6 +197,7 @@ private fun TeacherDashboard(
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(student.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("الفئة العمرية: ${student.ageBand}", style = MaterialTheme.typography.bodySmall)
+                    Text("معرّف ملف الطالب: ${student.id}", style = MaterialTheme.typography.labelSmall)
                     OutlinedButton(onClick = { selectedStudent = student }) { Text("فتح الأهداف التعليمية") }
                 }
             }
