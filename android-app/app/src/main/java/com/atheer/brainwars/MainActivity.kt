@@ -300,6 +300,7 @@ private fun SessionPlanner(student: BeneficiaryEntity) {
                     if (session.teacherPrivateNotes.isNotBlank()) {
                         Text("ملاحظة خاصة: ${session.teacherPrivateNotes}", style = MaterialTheme.typography.bodySmall)
                     }
+                    SessionActivityEditor(student, session.id)
                     when (session.status) {
                         "planned" -> Button(onClick = {
                             val now = System.currentTimeMillis()
@@ -382,6 +383,53 @@ private fun ActivityDraftEditor(teacherId: String) {
         }
     } else {
         InfoNote("لا توجد مسودات أنشطة حتى الآن.")
+    }
+}
+
+@Composable
+private fun SessionActivityEditor(student: BeneficiaryEntity, sessionId: String) {
+    val dao = (LocalContext.current.applicationContext as BrainWarsApplication).database.brainWarsDao()
+    val scope = rememberCoroutineScope()
+    val activities by dao.observeApprovedActivities().collectAsState(initial = emptyList())
+    val attached by dao.observeSessionActivities(sessionId).collectAsState(initial = emptyList())
+    val attachedIds = attached.map { it.activityId }.toSet()
+
+    Text("أنشطة الجلسة", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+    if (attached.isNotEmpty()) {
+        attached.forEach { item ->
+            val title = activities.firstOrNull { it.id == item.activityId }?.title ?: item.activityId
+            Text("• $title", style = MaterialTheme.typography.bodySmall)
+        }
+    } else {
+        Text("لم تتم إضافة نشاط لهذه الجلسة بعد.", style = MaterialTheme.typography.bodySmall)
+    }
+    activities.filterNot { it.id in attachedIds }.forEach { activity ->
+        OutlinedButton(
+            onClick = {
+                scope.launch {
+                    dao.addActivityToSessionForTeacher(
+                        sessionId = sessionId,
+                        studentId = student.id,
+                        teacherId = student.teacherUserId,
+                        sessionActivity = com.atheer.brainwars.data.local.SessionActivityEntity(
+                            id = UUID.randomUUID().toString(),
+                            sessionId = sessionId,
+                            activityId = activity.id,
+                            position = attached.size,
+                            status = "pending"
+                        )
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("إضافة: ${activity.title}") }
+    }
+    if (attached.isNotEmpty()) {
+        Text(
+            "ربط مشغل Unity بهذه الجلسة ما زال قيد التنفيذ؛ لم يتم تفعيل التشغيل أو تسجيل المحاولات من الواجهة بعد.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
