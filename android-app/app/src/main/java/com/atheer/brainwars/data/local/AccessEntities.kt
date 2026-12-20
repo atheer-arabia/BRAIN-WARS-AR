@@ -76,3 +76,33 @@ data class GuardianFeedbackEntity(
     val observation: String = "",
     val createdAt: Long
 )
+
+
+@Entity(
+    tableName = "activity_assignments",
+    indices = [Index("studentId"), Index("activityId"), Index("assignedByTeacherId"), Index("studentId", "status")]
+)
+data class ActivityAssignmentEntity(
+    @PrimaryKey val id: String,
+    val studentId: String,
+    val activityId: String,
+    val assignedByTeacherId: String,
+    val dueAt: Long? = null,
+    val status: String = "assigned",
+    val createdAt: Long,
+    val completedAt: Long? = null
+)
+
+@Entity(
+    tableName = "audit_events",
+    indices = [Index("actorUserId"), Index("studentId"), Index("occurredAt")]
+)
+data class AuditEventEntity(
+    @PrimaryKey val id: String,
+    val actorUserId: String,
+    val studentId: String?,
+    val action: String,
+    val targetType: String,
+    val targetId: String,
+    val occurredAt: Long
+)
