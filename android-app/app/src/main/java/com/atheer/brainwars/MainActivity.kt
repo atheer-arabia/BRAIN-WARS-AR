@@ -134,7 +134,7 @@ private fun TeacherSpace() {
             onAddStudent = { name, ageBand ->
                 scope.launch {
                     val now = System.currentTimeMillis()
-                    dao.insertBeneficiary(
+                    app.database.studentEnrollmentDao().enrollStudent(
                         BeneficiaryEntity(
                             id = UUID.randomUUID().toString(),
                             displayName = name,
