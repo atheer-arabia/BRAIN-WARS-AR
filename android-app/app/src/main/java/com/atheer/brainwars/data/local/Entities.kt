@@ -47,7 +47,7 @@ data class SessionEntity(
     @PrimaryKey val id: String,
     val beneficiaryId: String,
     val status: String = "planned",
-    val specialistNotes: String = "",
+    @androidx.room.ColumnInfo(name = "specialistNotes") val teacherPrivateNotes: String = "",
     val startedAt: Long? = null,
     val endedAt: Long? = null,
     val createdAt: Long,
