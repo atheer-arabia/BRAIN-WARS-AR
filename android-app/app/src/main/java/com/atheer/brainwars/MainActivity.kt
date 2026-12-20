@@ -509,7 +509,9 @@ private fun GuardianLinkPanel(student: BeneficiaryEntity) {
     var guardianId by remember(student.id) { mutableStateOf("") }
     var status by remember(student.id) { mutableStateOf("") }
     var homeInstructions by remember(student.id) { mutableStateOf("نفّذ النشاط بهدوء وسجّل ملاحظتك.") }
+    var selectedActivityId by remember(student.id) { mutableStateOf<String?>(null) }
     val approvedActivities by app.database.brainWarsDao().observeApprovedActivities().collectAsState(initial = emptyList())
+    val selectedActivity = approvedActivities.firstOrNull { it.id == selectedActivityId } ?: approvedActivities.firstOrNull()
 
     SectionTitle("الشراكة بين المنزل والمدرسة", "ربط ولي الأمر بعد التحقق، ثم انتظار موافقته قبل مشاركة البيانات.")
     OutlinedTextField(
@@ -567,6 +569,18 @@ private fun GuardianLinkPanel(student: BeneficiaryEntity) {
         modifier = Modifier.fillMaxWidth()
     ) { Text("السماح بمشاركة الأنشطة المنزلية") }
     SectionTitle("إرسال نشاط منزلي", "لا يمكن الإرسال إلا بعد اعتماد الربط والموافقة ومنح صلاحية الأنشطة المنزلية.")
+    if (approvedActivities.isNotEmpty()) {
+        approvedActivities.forEach { activity ->
+            OutlinedButton(
+                onClick = { selectedActivityId = activity.id },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (selectedActivity?.id == activity.id) "✓ ${activity.title}" else activity.title)
+            }
+        }
+    } else {
+        InfoNote("لا توجد أنشطة معتمدة لإرسالها.")
+    }
     OutlinedTextField(
         homeInstructions,
         { homeInstructions = it },
@@ -576,7 +590,7 @@ private fun GuardianLinkPanel(student: BeneficiaryEntity) {
     Button(
         onClick = {
             val guardian = guardianId.trim()
-            val activity = approvedActivities.firstOrNull()
+            val activity = selectedActivity
             if (guardian.isNotEmpty() && activity != null) scope.launch {
                 val now = System.currentTimeMillis()
                 val ok = access.createHomePracticeAssignmentIfAuthorized(
@@ -595,7 +609,7 @@ private fun GuardianLinkPanel(student: BeneficiaryEntity) {
         },
         enabled = guardianId.isNotBlank() && approvedActivities.isNotEmpty() && homeInstructions.isNotBlank(),
         modifier = Modifier.fillMaxWidth()
-    ) { Text("إرسال أول نشاط معتمد للمنزل") }
+    ) { Text("إرسال النشاط المحدد للمنزل") }
     if (status.isNotBlank()) InfoNote(status)
     InfoNote("المعرّف المحلي ليس وسيلة تحقق آمنة. هذا الربط للتجربة على جهاز واحد فقط، ويحتاج إلى آلية اقتران موثوقة قبل الاستخدام بين أجهزة مختلفة.")
 }
