@@ -23,6 +23,7 @@ object UnityBridgeContract {
         val activityId: String,
         val eventId: String,
         val timestampEpochMs: Long,
+        val eventName: String,
         val payloadJson: String
     )
 }
