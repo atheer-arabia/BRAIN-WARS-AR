@@ -58,7 +58,7 @@ object UnityEventReceiver {
             require(sessionId.isNotBlank()) { "Missing sessionId" }
             require(activityId.isNotBlank()) { "Missing activityId" }
             require(occurredAt > 0L) { "Missing event timestamp" }
-            require(eventName == "AttemptRecorded" || eventName == "ActivityCompleted") {
+            require(eventName == "ActivityReady" || eventName == "AttemptRecorded" || eventName == "ActivityCompleted") {
                 "Unsupported Unity event"
             }
 
@@ -79,6 +79,9 @@ object UnityEventReceiver {
                 if (dao.getActivity(context.activityId)?.reviewStatus != "approved") return@launch
 
                 when (eventName) {
+                    "ActivityReady" -> {
+                        Log.i(TAG, "Validated Unity activity readiness for active session")
+                    }
                     "AttemptRecorded" -> {
                         val attemptNumber = payload.optInt("attempt", 0)
                         if (attemptNumber <= 0 || !payload.has("isCorrect")) return@launch
