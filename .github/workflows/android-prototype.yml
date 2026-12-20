@@ -1,12 +1,7 @@
 name: Android prototype build
 
 on:
-  push:
-    branches:
-      - prototype/android-unity-foundation
-  pull_request:
-    branches:
-      - main
+  workflow_dispatch:
 
 jobs:
   assemble-debug:
