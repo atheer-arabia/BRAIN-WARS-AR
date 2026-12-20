@@ -90,17 +90,6 @@ interface AccessDao {
     suspend fun revokeSharingGrant(grantId: String, revokedAt: Long): Int
 
     @Query("""
-        SELECT beneficiaries.* FROM beneficiaries
-        INNER JOIN guardian_links ON guardian_links.studentId = beneficiaries.id
-        WHERE guardian_links.guardianUserId = :guardianId
-        AND guardian_links.verificationStatus = 'verified'
-        AND guardian_links.revokedAt IS NULL
-        AND beneficiaries.archived = 0
-        ORDER BY beneficiaries.displayName COLLATE NOCASE
-    """)
-    fun observeLinkedStudentProfiles(guardianId: String): Flow<List<BeneficiaryEntity>>
-
-    @Query("""
         SELECT beneficiaries.displayName FROM beneficiaries
         INNER JOIN guardian_links ON guardian_links.studentId = beneficiaries.id
         INNER JOIN consent_records ON consent_records.studentId = beneficiaries.id
@@ -201,10 +190,93 @@ interface AccessDao {
         fieldKey: String,
         now: Long
     ): Boolean {
+        if (getActiveUserWithRole(guardianId, UserRoles.GUARDIAN) == null) return false
         val link = getVerifiedLink(guardianId, studentId) ?: return false
         val consent = getActiveConsent(studentId, guardianId, "student_data_sharing", now) ?: return false
         val grant = getActiveGrant(studentId, guardianId, fieldKey) ?: return false
         return link.revokedAt == null && consent.revokedAt == null && grant.revokedAt == null
+    }
+
+    @Transaction
+    suspend fun verifyGuardianLinkIfAuthorized(
+        teacherId: String,
+        guardianId: String,
+        studentId: String,
+        linkId: String,
+        now: Long
+    ): Boolean {
+        if (getActiveUserWithRole(teacherId, UserRoles.TEACHER) == null) return false
+        if (getActiveUserWithRole(guardianId, UserRoles.GUARDIAN) == null) return false
+        if (teacherOwnsStudent(teacherId, studentId) == null) return false
+        val existing = getVerifiedLink(guardianId, studentId)
+        if (existing != null) return true
+        val updated = reactivateGuardianLink(guardianId, studentId, "verified", now)
+        if (updated == 0) {
+            insertGuardianLink(
+                GuardianLinkEntity(
+                    id = linkId,
+                    guardianUserId = guardianId,
+                    studentId = studentId,
+                    verificationStatus = "verified",
+                    linkedAt = now
+                )
+            )
+        }
+        insertAuditEvent(
+            AuditEventEntity(linkId + ":verified", teacherId, studentId, "guardian_link_verified", "guardian_link", linkId, now)
+        )
+        return true
+    }
+
+    @Transaction
+    suspend fun grantFieldToGuardianIfAuthorized(
+        teacherId: String,
+        guardianId: String,
+        studentId: String,
+        fieldKey: String,
+        grantId: String,
+        now: Long
+    ): Boolean {
+        if (getActiveUserWithRole(teacherId, UserRoles.TEACHER) == null) return false
+        if (getActiveUserWithRole(guardianId, UserRoles.GUARDIAN) == null) return false
+        if (teacherOwnsStudent(teacherId, studentId) == null) return false
+        if (getVerifiedLink(guardianId, studentId) == null) return false
+        if (getActiveConsent(studentId, guardianId, "student_data_sharing", now) == null) return false
+        val updated = reactivateSharingGrant(studentId, guardianId, fieldKey, teacherId, now)
+        if (updated == 0) {
+            insertSharingGrant(
+                SharingGrantEntity(grantId, studentId, guardianId, fieldKey, teacherId, now)
+            )
+        }
+        insertAuditEvent(
+            AuditEventEntity(grantId + ":granted", teacherId, studentId, "sharing_granted", "sharing_grant", grantId, now)
+        )
+        return true
+    }
+
+    @Transaction
+    suspend fun completeStudentAssignmentIfAuthorized(
+        studentId: String,
+        assignmentId: String,
+        status: String,
+        completedAt: Long?
+    ): Boolean {
+        if (getActiveUserWithRole(studentId, UserRoles.STUDENT) == null) return false
+        if (status != "in_progress" && status != "completed") return false
+        val changed = updateStudentAssignmentStatus(assignmentId, studentId, status, completedAt)
+        if (changed == 0) return false
+        insertAuditEvent(
+            AuditEventEntity(
+                id = "student-assignment:" + assignmentId + ":" + status,
+                actorUserId = studentId,
+                studentId = studentId,
+                action = "student_assignment_" + status,
+                targetType = "activity_assignment",
+                targetId = assignmentId,
+                occurredAt = completedAt ?: System.currentTimeMillis()
+            )
+        )
+        return true
     }
 
     @Transaction
