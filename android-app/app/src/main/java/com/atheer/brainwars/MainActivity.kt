@@ -366,7 +366,18 @@ private fun ActivityDraftEditor(teacherId: String) {
     if (drafts.isNotEmpty()) {
         Text("مسوداتك", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         drafts.forEach { draft ->
-            DashboardItem(draft.title, "${draft.skillDomain} • بانتظار المراجعة")
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(draft.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("${draft.skillDomain} • مسودة", style = MaterialTheme.typography.bodySmall)
+                    Text(draft.objective, style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(onClick = {
+                        scope.launch {
+                            dao.approveActivityDraftForTeacher(draft.id, teacherId, System.currentTimeMillis())
+                        }
+                    }) { Text("مراجعة واعتماد للطلاب") }
+                }
+            }
         }
     } else {
         InfoNote("لا توجد مسودات أنشطة حتى الآن.")
@@ -436,6 +447,57 @@ private fun TeacherAssistantPanel() {
         InfoNote(suggestion)
         Text("هذه أفكار تنظيمية عامة تحتاج إلى تقدير المعلم ومراجعة ملاءمتها للطالب.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+@Composable
+private fun ActivityAssignmentPanel(student: BeneficiaryEntity) {
+    val app = LocalContext.current.applicationContext as BrainWarsApplication
+    val dao = app.database.brainWarsDao()
+    val access = app.accessDao
+    val scope = rememberCoroutineScope()
+    val activities by dao.observeApprovedActivities().collectAsState(initial = emptyList())
+    val assignments by access.observeTeacherAssignments(student.teacherUserId, student.id).collectAsState(initial = emptyList())
+    var message by remember(student.id) { mutableStateOf("") }
+
+    SectionTitle("تخصيص الأنشطة", "اختر نشاطاً معتمداً لإضافته إلى قائمة الطالب.")
+    if (activities.isEmpty()) {
+        InfoNote("لا توجد أنشطة معتمدة. أنشئ مسودة في استوديو الأنشطة ثم راجعها واعتمدها أولاً.")
+    } else {
+        activities.forEach { activity ->
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(activity.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(activity.objective, style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val now = System.currentTimeMillis()
+                                val ok = access.createStudentAssignmentIfAuthorized(
+                                    com.atheer.brainwars.data.local.ActivityAssignmentEntity(
+                                        id = UUID.randomUUID().toString(),
+                                        studentId = student.id,
+                                        activityId = activity.id,
+                                        assignedByTeacherId = student.teacherUserId,
+                                        createdAt = now
+                                    )
+                                )
+                                message = if (ok) "تم تخصيص النشاط للطالب." else "تعذر تخصيص النشاط؛ تحقق من صلاحية المعلم."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("تخصيص للطالب") }
+                }
+            }
+        }
+    }
+    if (assignments.isNotEmpty()) {
+        Text("الأنشطة المخصصة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        assignments.forEach { assignment ->
+            val activity = activities.firstOrNull { it.id == assignment.activityId }
+            DashboardItem(activity?.title ?: "نشاط مخصص", "الحالة: ${assignment.status}")
+        }
+    }
+    if (message.isNotBlank()) InfoNote(message)
 }
 
 @Composable
