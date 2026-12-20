@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -438,7 +439,205 @@ private fun TeacherAssistantPanel() {
 }
 
 @Composable
+private fun GuardianLinkPanel(student: BeneficiaryEntity) {
+    val app = LocalContext.current.applicationContext as BrainWarsApplication
+    val access = app.accessDao
+    val scope = rememberCoroutineScope()
+    var guardianId by remember(student.id) { mutableStateOf("") }
+    var status by remember(student.id) { mutableStateOf("") }
+
+    SectionTitle("الشراكة بين المنزل والمدرسة", "ربط ولي الأمر بعد التحقق، ثم انتظار موافقته قبل مشاركة البيانات.")
+    OutlinedTextField(
+        guardianId,
+        { guardianId = it },
+        label = { Text("معرّف ولي الأمر المحلي") },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true
+    )
+    Button(
+        onClick = {
+            val id = guardianId.trim()
+            if (id.isNotEmpty()) {
+                scope.launch {
+                    val ok = access.verifyGuardianLinkIfAuthorized(
+                        teacherId = student.teacherUserId,
+                        guardianId = id,
+                        studentId = student.id,
+                        linkId = UUID.randomUUID().toString(),
+                        now = System.currentTimeMillis()
+                    )
+                    status = if (ok) "تم إنشاء الربط. يجب على ولي الأمر تسجيل الموافقة." else "تعذر الربط: تحقق من معرّف ولي الأمر وملكية ملف الطالب."
+                }
+            }
+        },
+        enabled = guardianId.isNotBlank(),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("التحقق وربط ولي الأمر") }
+    Button(
+        onClick = {
+            val id = guardianId.trim()
+            if (id.isNotEmpty()) scope.launch {
+                val ok = access.grantFieldToGuardianIfAuthorized(
+                    student.teacherUserId, id, student.id, "student_name",
+                    UUID.randomUUID().toString(), System.currentTimeMillis()
+                )
+                status = if (ok) "تم السماح بمشاركة اسم الطالب." else "لم تُمنح الصلاحية. تحقق من الربط وموافقة ولي الأمر."
+            }
+        },
+        enabled = guardianId.isNotBlank(),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("السماح بمشاركة اسم الطالب") }
+    Button(
+        onClick = {
+            val id = guardianId.trim()
+            if (id.isNotEmpty()) scope.launch {
+                val ok = access.grantFieldToGuardianIfAuthorized(
+                    student.teacherUserId, id, student.id, "home_practice",
+                    UUID.randomUUID().toString(), System.currentTimeMillis()
+                )
+                status = if (ok) "تم السماح بمشاركة الأنشطة المنزلية." else "لم تُمنح الصلاحية. تحقق من الربط وموافقة ولي الأمر."
+            }
+        },
+        enabled = guardianId.isNotBlank(),
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("السماح بمشاركة الأنشطة المنزلية") }
+    if (status.isNotBlank()) InfoNote(status)
+    InfoNote("المعرّف المحلي ليس وسيلة تحقق آمنة. هذا الربط للتجربة على جهاز واحد فقط، ويحتاج إلى آلية اقتران موثوقة قبل الاستخدام بين أجهزة مختلفة.")
+}
+
+@Composable
+private fun GuardianStudentCard(guardianId: String, studentId: String) {
+    val app = LocalContext.current.applicationContext as BrainWarsApplication
+    val access = app.accessDao
+    val scope = rememberCoroutineScope()
+    val visibleName by produceState<String?>(initialValue = null, guardianId, studentId) {
+        value = access.getGuardianVisibleStudentNameAtRead(guardianId, studentId, System.currentTimeMillis())
+    }
+    val assignments by produceState(
+        initialValue = emptyList<com.atheer.brainwars.data.local.HomePracticeAssignmentEntity>(),
+        guardianId,
+        studentId
+    ) {
+        value = access.getAuthorizedHomeAssignmentsAtRead(guardianId, studentId, System.currentTimeMillis())
+    }
+    var consentMessage by remember(studentId) { mutableStateOf("") }
+    var observation by remember(studentId) { mutableStateOf("") }
+
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text(visibleName ?: "ملف مرتبط بانتظار إذن مشاركة الاسم", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("معرّف الملف: ${studentId.take(8)}", style = MaterialTheme.typography.labelSmall)
+            Button(
+                onClick = {
+                    scope.launch {
+                        val now = System.currentTimeMillis()
+                        val ok = access.recordGuardianConsentIfAuthorized(
+                            com.atheer.brainwars.data.local.ConsentRecordEntity(
+                                id = UUID.randomUUID().toString(),
+                                studentId = studentId,
+                                guardianUserId = guardianId,
+                                consentType = "student_data_sharing",
+                                status = "granted",
+                                recordedAt = now
+                            )
+                        )
+                        consentMessage = if (ok) "تم تسجيل موافقتك محلياً." else "لا يمكن تسجيل الموافقة قبل اعتماد الربط من المعلم."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("أوافق على مشاركة بيانات التعلم") }
+            if (consentMessage.isNotBlank()) Text(consentMessage, style = MaterialTheme.typography.bodySmall)
+            Text("الأنشطة المنزلية", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            if (assignments.isEmpty()) {
+                Text("لا توجد أنشطة منزلية متاحة أو لم يمنح المعلم صلاحية عرضها.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                assignments.forEach { assignment ->
+                    Text(assignment.instructions, style = MaterialTheme.typography.bodyMedium)
+                    OutlinedTextField(
+                        observation,
+                        { observation = it },
+                        label = { Text("ملاحظتك حول النشاط") },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            scope.launch {
+                                val now = System.currentTimeMillis()
+                                val ok = access.recordGuardianFeedbackIfAuthorized(
+                                    com.atheer.brainwars.data.local.GuardianFeedbackEntity(
+                                        id = UUID.randomUUID().toString(),
+                                        assignmentId = assignment.id,
+                                        studentId = studentId,
+                                        guardianUserId = guardianId,
+                                        completionStatus = "completed",
+                                        observation = observation.trim(),
+                                        createdAt = now
+                                    )
+                                )
+                                consentMessage = if (ok) "تم إرسال الملاحظة للمعلم." else "تعذر إرسال الملاحظة؛ تحقق من الصلاحيات."
+                                if (ok) observation = ""
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("تأكيد الإنجاز وإرسال الملاحظة") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun GuardianSpace() {
+    val app = LocalContext.current.applicationContext as BrainWarsApplication
+    val access = app.accessDao
+    val scope = rememberCoroutineScope()
+    var guardianId by remember { mutableStateOf(app.localSessionStore.guardianId()) }
+    var guardianName by remember { mutableStateOf(app.localSessionStore.guardianName().orEmpty()) }
+    var inputName by remember { mutableStateOf("") }
+
+    if (guardianId == null) {
+        SectionTitle("إعداد مساحة ولي الأمر", "أنشئ ملفاً محلياً تجريبياً على هذا الجهاز.")
+        OutlinedTextField(inputName, { inputName = it }, label = { Text("اسم ولي الأمر") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Button(
+            onClick = {
+                val name = inputName.trim()
+                if (name.isNotEmpty()) {
+                    val id = UUID.randomUUID().toString()
+                    scope.launch {
+                        access.insertUser(AppUserEntity(id, name, UserRoles.GUARDIAN, System.currentTimeMillis()))
+                        app.localSessionStore.saveGuardian(id, name)
+                        guardianName = name
+                        guardianId = id
+                    }
+                }
+            },
+            enabled = inputName.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("إنشاء ملف ولي الأمر") }
+        InfoNote("هذا الملف لا يثبت الهوية ولا يحمي الحساب. لا تستخدم بيانات حقيقية في النموذج.")
+    } else {
+        val links by access.observeVerifiedLinksForGuardian(guardianId!!).collectAsState(initial = emptyList())
+        SectionTitle("مساحة ولي الأمر", "مرحباً، $guardianName")
+        InfoNote("معرّف الاقتران المحلي: ${guardianId!!}")
+        Text("أرسل هذا المعرّف للمعلم في تجربة الجهاز الواحد فقط.", style = MaterialTheme.typography.bodySmall)
+        SectionTitle("ملفات الأبناء المرتبطة", "لن تظهر معلومات الطالب إلا بعد الموافقة ومنح المعلم صلاحية الحقل.")
+        if (links.isEmpty()) {
+            InfoNote("لا توجد روابط معتمدة بعد. اطلب من المعلم ربط معرّفك بملف الطالب.")
+        } else {
+            links.forEach { link -> GuardianStudentCard(guardianId!!, link.studentId) }
+        }
+        OutlinedButton(
+            onClick = {
+                app.localSessionStore.clearGuardian()
+                guardianId = null
+                guardianName = ""
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("إنهاء مساحة ولي الأمر على هذا الجهاز") }
+    }
+}
+@Composable
+private fun StudentSpace() {
     SectionTitle("مساحة ولي الأمر", "ستظهر هنا بيانات الأبناء المرتبطين بك بعد إكمال التحقق والموافقة.")
     DashboardItem("ملخص التقدم", "لن تظهر إلا الحقول التي يشاركها المعلم صراحةً.")
     DashboardItem("الأنشطة المنزلية", "متابعة الأنشطة وتسجيل الملاحظات بعد تفعيل الربط.")
