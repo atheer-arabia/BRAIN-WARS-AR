@@ -30,6 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 abstract class BrainWarsDatabase : RoomDatabase() {
     abstract fun brainWarsDao(): BrainWarsDao
     abstract fun accessDao(): AccessDao
+    abstract fun studentEnrollmentDao(): StudentEnrollmentDao
 
     companion object {
         private val MIGRATION_1_2 = object : Migration(1, 2) {
