@@ -23,6 +23,10 @@ class LocalSessionStore(context: Context) {
         return id
     }
 
+    fun clearTeacher() {
+        preferences.edit().remove(KEY_TEACHER_ID).remove(KEY_TEACHER_NAME).apply()
+    }
+
     companion object {
         private const val KEY_TEACHER_ID = "teacher_id"
         private const val KEY_TEACHER_NAME = "teacher_name"
