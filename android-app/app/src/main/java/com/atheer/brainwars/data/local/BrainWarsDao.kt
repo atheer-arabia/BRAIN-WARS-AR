@@ -142,6 +142,19 @@ interface BrainWarsDao {
     @Query("SELECT * FROM attempt_events WHERE eventId = :eventId LIMIT 1")
     suspend fun getAttemptEvent(eventId: String): AttemptEventEntity?
 
+
+    @Query("""
+        SELECT attempt_events.* FROM attempt_events
+        INNER JOIN sessions ON sessions.id = attempt_events.sessionId
+        INNER JOIN beneficiaries ON beneficiaries.id = sessions.beneficiaryId
+        WHERE beneficiaries.id = :studentId
+        AND beneficiaries.teacherUserId = :teacherId
+        AND beneficiaries.archived = 0
+        ORDER BY attempt_events.occurredAt ASC
+    """)
+    fun observeTeacherAttemptEvents(studentId: String, teacherId: String): Flow<List<AttemptEventEntity>>
+
+
     @Transaction
     suspend fun recordAttemptIfNew(value: AttemptEventEntity): Boolean {
         if (getAttemptEvent(value.eventId) != null) return false
