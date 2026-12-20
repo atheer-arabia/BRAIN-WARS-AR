@@ -11,4 +11,5 @@ class BrainWarsApplication : Application() {
     val offlineRepository: OfflineRepository by lazy {
         RoomOfflineRepository(database.brainWarsDao())
     }
+    val localSessionStore by lazy { LocalSessionStore(this) }
 }
