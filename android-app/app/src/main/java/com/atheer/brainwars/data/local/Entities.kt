@@ -27,7 +27,7 @@ data class GoalEntity(
     val updatedAt: Long
 )
 
-@Entity(tableName = "activity_definitions", indices = [Index("reviewStatus"), Index("skillDomain")])
+@Entity(tableName = "activity_definitions", indices = [Index("reviewStatus"), Index("skillDomain"), Index("authorTeacherId")])
 data class ActivityDefinitionEntity(
     @PrimaryKey val id: String,
     val title: String,
