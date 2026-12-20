@@ -69,6 +69,22 @@ interface BrainWarsDao {
     """)
     suspend fun getTeacherDraft(activityId: String, teacherId: String): ActivityDefinitionEntity?
 
+
+    @Query("""
+        UPDATE activity_definitions SET reviewStatus = 'approved', updatedAt = :reviewedAt
+        WHERE id = :activityId AND authorTeacherId = :teacherId AND reviewStatus = 'draft'
+    """)
+    suspend fun updateDraftApproval(activityId: String, teacherId: String, reviewedAt: Long): Int
+
+    @Transaction
+    suspend fun approveActivityDraftForTeacher(activityId: String, teacherId: String, reviewedAt: Long): Boolean {
+        if (getTeacherUser(teacherId) == null) return false
+        val draft = getTeacherDraft(activityId, teacherId) ?: return false
+        val updated = updateDraftApproval(draft.id, teacherId, reviewedAt)
+        return updated > 0
+    }
+
+
     @Query("SELECT * FROM activity_definitions WHERE reviewStatus = 'approved' ORDER BY title COLLATE NOCASE")
     fun observeApprovedActivities(): Flow<List<ActivityDefinitionEntity>>
 
