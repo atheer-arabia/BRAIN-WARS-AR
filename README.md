@@ -13,7 +13,14 @@ BRAIN WARS AR supports qualified specialists with structured activities, session
 - 2D alternative for devices that do not support AR
 
 ## Development status
-Pre-development foundation. The first engineering milestone is a technical proof of concept for integrating Unity as a Library into the Android application.
+Prototype in progress on `prototype/android-unity-foundation`. Status, verified honestly:
+
+- Implemented (code exists, not compiled or run in the last session): teacher-owned student, goal and session flows; activity draft review; student assignment lookup; guardian linking, consent and field-level sharing with read-time checks; guardian home-practice feedback; Unity event validation and bounds.
+- Tested: only the `AccessControlTest` instrumented cases exist. They have not been run.
+- Not verified: Room migrations (schemas are exported on build but not yet committed), Unity runtime on a physical device, and the Unity Editor export.
+- Prototype-only: local identifiers for teachers, guardians and students are not authentication.
+
+The first engineering milestone remains a technical proof of concept for integrating Unity as a Library into the Android application.
 
 See the product brief, architecture overview, delivery roadmap, and privacy baseline in docs/.
 
