@@ -700,19 +700,70 @@ private fun GuardianSpace() {
 }
 @Composable
 private fun StudentSpace() {
-    SectionTitle("مساحة ولي الأمر", "ستظهر هنا بيانات الأبناء المرتبطين بك بعد إكمال التحقق والموافقة.")
-    DashboardItem("ملخص التقدم", "لن تظهر إلا الحقول التي يشاركها المعلم صراحةً.")
-    DashboardItem("الأنشطة المنزلية", "متابعة الأنشطة وتسجيل الملاحظات بعد تفعيل الربط.")
-    InfoNote("لم نفعّل بيانات تجريبية أو وصولاً تلقائياً. يلزم ربط موثق وموافقة وصلاحيات مشاركة.")
+    val app = LocalContext.current.applicationContext as BrainWarsApplication
+    val scope = rememberCoroutineScope()
+    var inputCode by remember { mutableStateOf("") }
+    var studentId by remember { mutableStateOf<String?>(null) }
+    var studentName by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+
+    if (studentId == null) {
+        SectionTitle("مساحة الطالب", "أدخل معرّف ملفك لعرض الأنشطة المخصصة على هذا الجهاز.")
+        OutlinedTextField(
+            inputCode,
+            { inputCode = it },
+            label = { Text("معرّف ملف الطالب") },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+        Button(
+            onClick = {
+                val id = inputCode.trim()
+                scope.launch {
+                    val user = app.accessDao.getActiveUserWithRole(id, UserRoles.STUDENT)
+                    val profile = app.database.brainWarsDao().getBeneficiary(id)
+                    if (user != null && profile != null) {
+                        studentId = id
+                        studentName = profile.displayName
+                        message = ""
+                    } else {
+                        message = "لم يتم العثور على ملف طالب صالح بهذا المعرّف."
+                    }
+                }
+            },
+            enabled = inputCode.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("فتح ملف الطالب") }
+        if (message.isNotBlank()) InfoNote(message)
+        InfoNote("هذه آلية اختيار محلية تجريبية وليست تسجيل دخول آمناً. لا تستخدمها لحماية بيانات حقيقية.")
+    } else {
+        val assignments by app.accessDao.observeStudentAssignments(studentId!!).collectAsState(initial = emptyList())
+        SectionTitle("مرحباً، $studentName", "هذه قائمة الأنشطة التي خصصها المعلم لملفك.")
+        if (assignments.isEmpty()) {
+            InfoNote("لا توجد أنشطة مخصصة لك حالياً.")
+        } else {
+            assignments.forEach { StudentAssignmentCard(it.activityId, it.status) }
+        }
+        InfoNote("سيتم تشغيل الأنشطة التفاعلية بعد دمج محرك Unity. لا نعرض نتائج أو تقدماً وهمياً.")
+        OutlinedButton(onClick = { studentId = null; studentName = ""; inputCode = "" }, modifier = Modifier.fillMaxWidth()) {
+            Text("تبديل ملف الطالب")
+        }
+    }
 }
 
 @Composable
-private fun StudentSpace() {
-    SectionTitle("مساحة الطالب", "ستظهر أنشطتك بعد أن يخصصها المعلم لملفك.")
-    DashboardItem("أنشطتي", "أنشطة تعليمية معتمدة ومخصصة لك.")
-    DashboardItem("ابدأ نشاطاً", "تشغيل النشاط التفاعلي بعد ربط محرك الأنشطة.")
-    DashboardItem("تقدمي", "مؤشرات بسيطة مرتبطة بمحاولاتك ونتائج الأنشطة.")
-    InfoNote("لا توجد أنشطة افتراضية أو بيانات طلاب مشتركة في هذه النسخة.")
+private fun StudentAssignmentCard(activityId: String, status: String) {
+    val dao = (LocalContext.current.applicationContext as BrainWarsApplication).database.brainWarsDao()
+    val activity by produceState<com.atheer.brainwars.data.local.ActivityDefinitionEntity?>(
+        initialValue = null,
+        activityId
+    ) {
+        value = dao.getActivity(activityId)
+    }
+    DashboardItem(
+        activity?.title ?: "نشاط تعليمي",
+        activity?.objective ?: "تفاصيل النشاط غير متاحة حالياً. الحالة: $status"
+    )
 }
 
 @Composable
