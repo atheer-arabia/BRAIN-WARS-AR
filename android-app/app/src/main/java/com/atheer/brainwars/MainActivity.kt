@@ -33,7 +33,7 @@ private fun BrainWarsApp() {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text("BRAIN WARS AR", style = MaterialTheme.typography.headlineMedium)
-                Text("منظومة مساندة للمختصين في التربية الخاصة وصعوبات التعلم")
+                Text("منصة تعليمية تساند المعلم وولي الأمر والطالب في التعلم والتدريب التفاعلي")
                 Button(onClick = { /* Prototype navigation will be added next. */ }) {
                     Text("بدء جلسة تجريبية")
                 }
