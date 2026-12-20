@@ -149,6 +149,32 @@ interface BrainWarsDao {
     @Query("SELECT * FROM session_activities WHERE sessionId = :sessionId ORDER BY position")
     fun observeSessionActivities(sessionId: String): Flow<List<SessionActivityEntity>>
 
+
+    @Query("""
+        SELECT EXISTS(
+            SELECT 1 FROM session_activities
+            WHERE sessionId = :sessionId AND activityId = :activityId
+        )
+    """)
+    suspend fun isActivityInSession(sessionId: String, activityId: String): Boolean
+
+    @Transaction
+    suspend fun addActivityToSessionForTeacher(
+        sessionId: String,
+        studentId: String,
+        teacherId: String,
+        sessionActivity: SessionActivityEntity
+    ): Boolean {
+        if (getBeneficiaryForTeacher(studentId, teacherId) == null) return false
+        val session = getSession(sessionId) ?: return false
+        if (session.beneficiaryId != studentId || session.status == "completed") return false
+        if (getActivity(sessionActivity.activityId)?.reviewStatus != "approved") return false
+        if (sessionActivity.sessionId != sessionId) return false
+        insertSessionActivity(sessionActivity)
+        return true
+    }
+
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertAttemptEvent(value: AttemptEventEntity)
 
