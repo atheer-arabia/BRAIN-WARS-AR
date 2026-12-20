@@ -33,6 +33,7 @@ data class ActivityDefinitionEntity(
     val title: String,
     val skillDomain: String,
     val objective: String,
+    @androidx.room.ColumnInfo(defaultValue = "''") val authorTeacherId: String = "",
     val definitionJson: String,
     val version: Int = 1,
     val reviewStatus: String = "draft",
