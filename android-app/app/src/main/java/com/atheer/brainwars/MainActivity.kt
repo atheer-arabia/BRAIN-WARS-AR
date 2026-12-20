@@ -237,6 +237,83 @@ private fun GoalEditor(student: BeneficiaryEntity) {
     ) { Text("إضافة هدف") }
     if (goals.isEmpty()) InfoNote("لم تتم إضافة أهداف لهذا الطالب بعد.")
     else goals.forEach { DashboardItem(it.title, it.description.ifBlank { "لا يوجد وصف إضافي." }) }
+    SessionPlanner(student)
+}
+
+@Composable
+private fun SessionPlanner(student: BeneficiaryEntity) {
+    val dao = (LocalContext.current.applicationContext as BrainWarsApplication).database.brainWarsDao()
+    val scope = rememberCoroutineScope()
+    val sessions by dao.observeTeacherSessions(student.id, student.teacherUserId).collectAsState(initial = emptyList())
+    var privateNotes by remember(student.id) { mutableStateOf("") }
+
+    SectionTitle("مخطط الجلسات", "تنظيم جلسات التعلم مع إبقاء ملاحظات المعلم خاصة.")
+    OutlinedTextField(
+        privateNotes,
+        { privateNotes = it },
+        label = { Text("ملاحظات خاصة بالمعلم (اختياري)") },
+        modifier = Modifier.fillMaxWidth()
+    )
+    Button(
+        onClick = {
+            val now = System.currentTimeMillis()
+            scope.launch {
+                dao.createSessionForTeacher(
+                    com.atheer.brainwars.data.local.SessionEntity(
+                        id = UUID.randomUUID().toString(),
+                        beneficiaryId = student.id,
+                        status = "planned",
+                        teacherPrivateNotes = privateNotes.trim(),
+                        createdAt = now,
+                        updatedAt = now
+                    ),
+                    student.teacherUserId
+                )
+                privateNotes = ""
+            }
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) { Text("إنشاء جلسة") }
+
+    Text("سجل الجلسات", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    if (sessions.isEmpty()) {
+        InfoNote("لا توجد جلسات مسجلة لهذا الطالب.")
+    } else {
+        sessions.forEach { session ->
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(
+                        when (session.status) {
+                            "planned" -> "جلسة مخططة"
+                            "in_progress" -> "جلسة جارية"
+                            "completed" -> "جلسة مكتملة"
+                            else -> "جلسة • ${session.status}"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (session.teacherPrivateNotes.isNotBlank()) {
+                        Text("ملاحظة خاصة: ${session.teacherPrivateNotes}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    when (session.status) {
+                        "planned" -> Button(onClick = {
+                            val now = System.currentTimeMillis()
+                            scope.launch {
+                                dao.updateSessionForTeacher(session.id, student.id, student.teacherUserId, "in_progress", now, null, now)
+                            }
+                        }) { Text("بدء الجلسة") }
+                        "in_progress" -> Button(onClick = {
+                            val now = System.currentTimeMillis()
+                            scope.launch {
+                                dao.updateSessionForTeacher(session.id, student.id, student.teacherUserId, "completed", session.startedAt, now, now)
+                            }
+                        }) { Text("إنهاء الجلسة") }
+                        else -> Text("اكتملت هذه الجلسة.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
