@@ -24,7 +24,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ActivityAssignmentEntity::class,
         AuditEventEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class BrainWarsDatabase : RoomDatabase() {
@@ -73,6 +73,13 @@ abstract class BrainWarsDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE activity_definitions ADD COLUMN authorTeacherId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_activity_definitions_authorTeacherId ON activity_definitions(authorTeacherId)")
+            }
+        }
+
         @Volatile private var INSTANCE: BrainWarsDatabase? = null
 
         fun getInstance(context: Context): BrainWarsDatabase =
@@ -81,7 +88,7 @@ abstract class BrainWarsDatabase : RoomDatabase() {
                     context.applicationContext,
                     BrainWarsDatabase::class.java,
                     "brain-wars-local.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { INSTANCE = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { INSTANCE = it }
             }
     }
 }
