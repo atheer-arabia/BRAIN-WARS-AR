@@ -12,6 +12,13 @@ import org.json.JSONObject
 object UnityEventReceiver {
     private const val TAG = "BrainWarsUnity"
     private const val PROTOCOL_VERSION = 1
+    private const val MAX_ID_LENGTH = 128
+    private const val MAX_PAYLOAD_CHARS = 4096
+    private const val MAX_ATTEMPT_NUMBER = 1000
+    private const val MAX_RESPONSE_TIME_MS = 3_600_000L
+    private const val EVENT_ACTIVITY_READY = "ActivityReady"
+    private const val EVENT_ATTEMPT_RECORDED = "AttemptRecorded"
+    private const val EVENT_ACTIVITY_COMPLETED = "ActivityCompleted"
 
     @Volatile private var application: BrainWarsApplication? = null
     @Volatile private var activeContext: SessionContext? = null
@@ -57,10 +64,15 @@ object UnityEventReceiver {
             require(eventId.isNotBlank()) { "Missing eventId" }
             require(sessionId.isNotBlank()) { "Missing sessionId" }
             require(activityId.isNotBlank()) { "Missing activityId" }
+            require(eventId.length <= MAX_ID_LENGTH && sessionId.length <= MAX_ID_LENGTH && activityId.length <= MAX_ID_LENGTH) {
+                "Identifier exceeds bounds"
+            }
             require(occurredAt > 0L) { "Missing event timestamp" }
-            require(eventName == "ActivityReady" || eventName == "AttemptRecorded" || eventName == "ActivityCompleted") {
+            require(eventName == EVENT_ACTIVITY_READY || eventName == EVENT_ATTEMPT_RECORDED || eventName == EVENT_ACTIVITY_COMPLETED) {
                 "Unsupported Unity event"
             }
+            val rawPayload = event.optString("payloadJson", "{}")
+            require(rawPayload.length <= MAX_PAYLOAD_CHARS) { "Payload exceeds bounds" }
 
             val context = activeContext ?: return
             if (context.sessionId != sessionId || context.activityId != activityId) {
@@ -68,7 +80,7 @@ object UnityEventReceiver {
                 return
             }
             val app = application ?: return
-            val payload = JSONObject(event.optString("payloadJson", "{}"))
+            val payload = JSONObject(rawPayload)
 
             app.ioScope.launch {
                 val dao = app.database.brainWarsDao()
@@ -79,13 +91,14 @@ object UnityEventReceiver {
                 if (dao.getActivity(context.activityId)?.reviewStatus != "approved") return@launch
 
                 when (eventName) {
-                    "ActivityReady" -> {
+                    EVENT_ACTIVITY_READY -> {
                         Log.i(TAG, "Validated Unity activity readiness for active session")
                     }
-                    "AttemptRecorded" -> {
+                    EVENT_ATTEMPT_RECORDED -> {
                         val attemptNumber = payload.optInt("attempt", 0)
-                        if (attemptNumber <= 0 || !payload.has("isCorrect")) return@launch
+                        if (attemptNumber !in 1..MAX_ATTEMPT_NUMBER || !payload.has("isCorrect")) return@launch
                         val responseTime = if (payload.has("responseTimeMs")) payload.optLong("responseTimeMs") else null
+                        if (responseTime != null && responseTime !in 0L..MAX_RESPONSE_TIME_MS) return@launch
                         val supportLevel = payload.optString("supportLevel").takeIf { it.isNotBlank() }
                         dao.recordAttemptIfNew(
                             AttemptEventEntity(
@@ -100,7 +113,7 @@ object UnityEventReceiver {
                             )
                         )
                     }
-                    "ActivityCompleted" -> {
+                    EVENT_ACTIVITY_COMPLETED -> {
                         dao.updateSessionForTeacher(
                             sessionId = context.sessionId,
                             studentId = context.studentId,
